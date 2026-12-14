@@ -122,6 +122,7 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 .editPanel small[role=status]{font-weight:650;color:#243f72;margin:8px 0}
 
 @media screen {
+ textarea[placeholder="선택"]::placeholder{color:#727c8c;opacity:1}
  #createTitle,#searchTitle{display:flex;align-items:center;gap:9px;list-style:none;padding:12px 14px;border-radius:12px;background:#f1f5fb;color:#263f72}
  #createTitle::-webkit-details-marker,#searchTitle::-webkit-details-marker{display:none}
  #createTitle::before{content:"";width:18px;height:18px;background:linear-gradient(#35599e 0 0) center/14px 2px no-repeat,linear-gradient(#35599e 0 0) center/2px 14px no-repeat}
@@ -190,7 +191,7 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <small>2022 개정 · 교재마다 단원 순서가 다를 수 있어요.</small>
 <label>출처<select id="source"><option>수업</option><option>숙제</option><option>재시험</option></select></label>
 <label>교재명<select id="book" required></select></label>
-<label>필요한 개념<input id="concept" required placeholder="예) 두 점으로 기울기 구하기"></label><label for="problem">페이지 / 문제 번호</label><input id="problem" required><label>문제 사진</label><small>시험지에 그대로 들어가요. 이름과 풀이를 빼고 문제만 찍어 주세요.</small><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required><label>풀이 과정 사진<input type="file" id="solution" accept="image/*" required></label><small>사진 한 장당 최대 5MB</small><label>틀린 이유</label><select id="reason"><option>개념 이해 부족</option><option>계산 실수</option><option>문제 해석 오류</option><option>풀이 과정 오류</option><option>기타</option></select><label>나의 풀이 / 질문</label><textarea id="memo"></textarea><button>제출하기</button></form></details></section><section id="records" hidden><h2 id="recordTitle">오답노트</h2><details id="noteSearch"><summary id="searchTitle">검색</summary><select id="filter" hidden aria-label="학생별 오답 조회"></select><select id="group" hidden aria-label="반"></select><select id="topic" aria-label="단원"></select>
+<label>필요한 개념<input id="concept" required placeholder="예) 두 점으로 기울기 구하기"></label><label for="problem">페이지 / 문제 번호</label><input id="problem" required><label>문제 사진</label><small>시험지에 그대로 들어가요. 이름과 풀이를 빼고 문제만 찍어 주세요.</small><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required><label>풀이 과정 사진<input type="file" id="solution" accept="image/*" required></label><small>사진 한 장당 최대 5MB</small><label>틀린 이유</label><select id="reason"><option>개념 이해 부족</option><option>계산 실수</option><option>문제 해석 오류</option><option>풀이 과정 오류</option><option>기타</option></select><label for="memo">나의 풀이 / 질문</label><textarea id="memo" placeholder="선택"></textarea><button>제출하기</button></form></details></section><section id="records" hidden><h2 id="recordTitle">오답노트</h2><details id="noteSearch"><summary id="searchTitle">검색</summary><select id="filter" hidden aria-label="학생별 오답 조회"></select><select id="group" hidden aria-label="반"></select><select id="topic" aria-label="단원"></select>
 <select id="bookFilter" aria-label="교재별 오답 조회"></select>
 <select id="origin" aria-label="출처"><option value="">모든 출처</option><option>수업</option><option>숙제</option><option>재시험</option><option>미분류</option></select>
 <nav><label>시작일<input type="date" id="start"></label><label>종료일<input type="date" id="end"></label></nav></details>
@@ -1490,7 +1491,7 @@ function rewrite(a,r){
  const concept=text('input','',text('label','필요한 개념',form));concept.value=r.concept||'';concept.required=true
  const reason=$('reason').cloneNode(true);reason.removeAttribute('id');reason.value=r.error_reason||'기타';reason.required=true
  text('label','틀린 이유',form).append(reason)
- const memo=text('textarea','',text('label','나의 풀이 / 질문',form));memo.value=r.memo||''
+ const memo=text('textarea','',text('label','나의 풀이 / 질문',form));memo.placeholder='선택';memo.value=r.memo||''
  const replacement=text('input','',text('label','문제 사진 변경 (선택)',form));replacement.type='file';replacement.accept='image/*'
  const file=text('input','',text('label','새 풀이 사진 (5MB 이하)',form));file.type='file';file.accept='image/*';file.required=true
  const send=text('button','다시 제출하기',form)
