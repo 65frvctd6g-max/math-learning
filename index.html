@@ -1,5 +1,9 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>수학 학습 관리</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#17243b;font:16px system-ui,sans-serif}main{max-width:650px;margin:auto;padding:20px}section,article{background:white;border-radius:18px;padding:20px;margin:14px 0;border:1px solid #e0e6ef}h1{font-size:25px}h2{font-size:19px}label{display:block;margin:12px 0 5px}input,textarea,select,button{font:inherit;width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:10px;margin:5px 0}button{background:#3157d5;color:white;border:0;font-weight:bold;min-height:44px}button:disabled{opacity:.5}img{max-width:100%;max-height:350px}small{color:#53647b}#msg{white-space:pre-wrap;color:#a33}#msg.ok{color:#176b40}[hidden]{display:none!important}nav{display:flex;gap:8px}article{padding:14px;background:#fafbfe}body{line-height:1.55;overflow-wrap:anywhere}h1{color:#213e94}small{display:block}button{cursor:pointer}nav button{background:#eaf0ff;color:#244798}summary{cursor:pointer;font-weight:700;padding:10px 0}img{display:block;margin:10px auto}#paper{white-space:pre-line}#paper article{break-inside:avoid}#paper img{max-height:440px}.space{height:110px;border-bottom:1px dashed #adbcd2}#stats{background:#edf6f5;padding:12px;border-radius:12px;color:#125952}input[type=checkbox]{width:auto;accent-color:#3157d5} @media print{main>:not(#paper),#paper button{display:none!important}main,#paper{max-width:none;padding:0;border:none}body,article{background:white}}nav>*{min-width:0;flex:1}input[type=date]{min-width:0;max-width:100%;padding:8px 3px}#msg:not(:empty){position:sticky;top:6px;background:white;padding:12px;z-index:2;border-radius:12px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}#paper article{white-space:normal}#paper p{white-space:pre-line}@media print{#paper img{max-height:82mm}#paper nav{display:none}}
-</style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 생성 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="unit">단원</label><select id="unit" required><option value="">학년과 단원 선택</option></select>
+</style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 생성 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
+<select id="course" required><option value="">과정 선택</option></select>
+<label for="chapter">단원</label><select id="chapter" required></select>
+<label id="subLabel" hidden>세부 단원 (선택)<select id="unit"></select></label>
+<small>2022 개정 · 교재마다 단원 순서가 다를 수 있어요.</small>
 <label>출처<select id="source"><option>수업</option><option>숙제</option><option>재시험</option></select></label>
 <label>필요한 개념<input id="concept" required placeholder="예) 두 점으로 기울기 구하기"></label><label>문제 번호</label><input id="problem" required><label>문제 사진</label><small>시험지에 그대로 들어가요. 이름과 풀이를 빼고 문제만 찍어 주세요.</small><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required><label>풀이 과정 사진<input type="file" id="solution" accept="image/*" required></label><small>사진 한 장당 최대 5MB</small><label>틀린 이유</label><select id="reason"><option>개념 이해 부족</option><option>계산 실수</option><option>문제 해석 오류</option><option>풀이 과정 오류</option><option>기타</option></select><label>나의 풀이 / 질문</label><textarea id="memo"></textarea><button>제출하기</button></form></section><section id="records" hidden><h2 id="recordTitle">오답노트</h2><select id="filter" hidden aria-label="학생별 오답 조회"></select><select id="group" hidden aria-label="반"></select><select id="topic" aria-label="단원"></select>
 <select id="origin" aria-label="출처"><option value="">모든 출처</option><option>수업</option><option>숙제</option><option>재시험</option><option>미분류</option></select>
@@ -10,16 +14,409 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
 const $=id=>document.getElementById(id);let profile;const bucket=db.storage.from('wrong-answer-images');function msg(s,ok=false){$('msg').textContent=s||'';$('msg').classList.toggle('ok',ok)}function check(r){if(r.error)throw r.error;return r.data}function text(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
-const units={
-초3:'덧셈과 뺄셈,평면도형,나눗셈,곱셈,길이와 시간,분수와 소수,원,분수,들이와 무게,자료의 정리',
-초4:'큰 수,각도,곱셈과 나눗셈,평면도형의 이동,막대그래프,규칙 찾기,분수의 덧셈과 뺄셈,삼각형,소수의 덧셈과 뺄셈,사각형,꺾은선그래프,다각형',
-초5:'자연수의 혼합 계산,약수와 배수,규칙과 대응,약분과 통분,분수의 덧셈과 뺄셈,다각형의 둘레와 넓이,수의 범위와 어림하기,분수의 곱셈,합동과 대칭,소수의 곱셈,직육면체,평균과 가능성',
-초6:'분수의 나눗셈,각기둥과 각뿔,소수의 나눗셈,비와 비율,여러 가지 그래프,직육면체의 부피와 겉넓이,공간과 입체,비례식과 비례배분,원의 넓이,원기둥과 원뿔과 구',
-중1:'소인수분해,정수와 유리수,문자와 식,일차방정식,좌표평면과 그래프,기본 도형,작도와 합동,평면도형,입체도형,자료의 정리와 해석',
-중2:'유리수와 순환소수,식의 계산,일차부등식과 연립방정식,일차함수,삼각형과 사각형,도형의 닮음,피타고라스 정리,확률',
-중3:'제곱근과 실수,다항식의 곱셈과 인수분해,이차방정식,이차함수,삼각비,원의 성질,통계',
-고1:'다항식,방정식과 부등식,경우의 수,행렬,도형의 방정식,집합과 명제,함수와 그래프'}
-for(const [g,v] of Object.entries(units))v.split(',').forEach((u,i)=>$('unit').add(new Option(g+' · '+(i+1)+' '+u)))
+// 2022 개정 · 초등 동아출판 순서, 중등 및 공통수학1은 수업용 분류
+const curriculum={
+ "초3-1": [
+  [
+   "덧셈과 뺄셈"
+  ],
+  [
+   "평면도형"
+  ],
+  [
+   "나눗셈"
+  ],
+  [
+   "곱셈"
+  ],
+  [
+   "길이와 시간"
+  ],
+  [
+   "분수와 소수"
+  ]
+ ],
+ "초3-2": [
+  [
+   "곱셈"
+  ],
+  [
+   "나눗셈"
+  ],
+  [
+   "원"
+  ],
+  [
+   "분수"
+  ],
+  [
+   "들이와 무게"
+  ],
+  [
+   "그림그래프"
+  ]
+ ],
+ "초4-1": [
+  [
+   "큰 수"
+  ],
+  [
+   "각도"
+  ],
+  [
+   "곱셈과 나눗셈"
+  ],
+  [
+   "평면도형의 이동"
+  ],
+  [
+   "막대그래프"
+  ],
+  [
+   "규칙 찾기"
+  ]
+ ],
+ "초4-2": [
+  [
+   "분수의 덧셈과 뺄셈"
+  ],
+  [
+   "삼각형"
+  ],
+  [
+   "소수의 덧셈과 뺄셈"
+  ],
+  [
+   "사각형"
+  ],
+  [
+   "꺾은선그래프"
+  ],
+  [
+   "다각형"
+  ]
+ ],
+ "초5-1": [
+  [
+   "자연수의 혼합 계산"
+  ],
+  [
+   "약수와 배수"
+  ],
+  [
+   "대응 관계"
+  ],
+  [
+   "약분과 통분"
+  ],
+  [
+   "분수의 덧셈과 뺄셈"
+  ],
+  [
+   "다각형의 둘레와 넓이"
+  ]
+ ],
+ "초5-2": [
+  [
+   "수의 범위와 올림, 버림, 반올림"
+  ],
+  [
+   "분수의 곱셈"
+  ],
+  [
+   "합동과 대칭"
+  ],
+  [
+   "소수의 곱셈"
+  ],
+  [
+   "직육면체와 정육면체"
+  ],
+  [
+   "평균과 가능성"
+  ]
+ ],
+ "초6-1": [
+  [
+   "분수의 나눗셈"
+  ],
+  [
+   "각기둥과 각뿔"
+  ],
+  [
+   "소수의 나눗셈"
+  ],
+  [
+   "비와 비율"
+  ],
+  [
+   "띠그래프와 원그래프"
+  ],
+  [
+   "직육면체의 겉넓이와 부피"
+  ]
+ ],
+ "초6-2": [
+  [
+   "분수의 나눗셈"
+  ],
+  [
+   "소수의 나눗셈"
+  ],
+  [
+   "공간과 입체"
+  ],
+  [
+   "비례식과 비례배분"
+  ],
+  [
+   "원주율과 원의 넓이"
+  ],
+  [
+   "원기둥, 원뿔, 구"
+  ]
+ ],
+ "중1-1": [
+  [
+   "소인수분해",
+   "소수와 합성수",
+   "소인수분해",
+   "최대공약수와 최소공배수"
+  ],
+  [
+   "정수와 유리수",
+   "정수와 유리수의 뜻과 대소 관계",
+   "정수와 유리수의 덧셈과 뺄셈",
+   "정수와 유리수의 곱셈과 나눗셈"
+  ],
+  [
+   "문자와 식",
+   "문자의 사용과 식의 값",
+   "일차식의 계산"
+  ],
+  [
+   "일차방정식",
+   "방정식과 그 해",
+   "일차방정식의 풀이",
+   "일차방정식의 활용"
+  ],
+  [
+   "좌표평면과 그래프",
+   "순서쌍과 좌표",
+   "그래프",
+   "정비례와 반비례"
+  ]
+ ],
+ "중1-2": [
+  [
+   "기본 도형",
+   "점, 선, 면과 각",
+   "위치 관계",
+   "평행선의 성질"
+  ],
+  [
+   "작도와 합동",
+   "기본 작도와 삼각형의 작도",
+   "삼각형의 합동"
+  ],
+  [
+   "평면도형의 성질",
+   "다각형",
+   "원과 부채꼴"
+  ],
+  [
+   "입체도형의 성질",
+   "다면체와 회전체",
+   "입체도형의 겉넓이와 부피"
+  ],
+  [
+   "통계",
+   "대푯값",
+   "줄기와 잎 그림과 도수분포표",
+   "히스토그램과 도수분포다각형",
+   "상대도수",
+   "통계적 문제 해결"
+  ]
+ ],
+ "중2-1": [
+  [
+   "유리수와 순환소수",
+   "유리수와 소수",
+   "순환소수의 분수 표현"
+  ],
+  [
+   "식의 계산",
+   "지수법칙",
+   "단항식의 계산",
+   "다항식의 계산"
+  ],
+  [
+   "일차부등식",
+   "부등식의 성질",
+   "일차부등식의 풀이",
+   "일차부등식의 활용"
+  ],
+  [
+   "연립일차방정식",
+   "미지수가 2개인 일차방정식",
+   "연립일차방정식의 풀이",
+   "연립일차방정식의 활용"
+  ],
+  [
+   "일차함수",
+   "함수와 일차함수",
+   "일차함수의 그래프와 기울기",
+   "일차함수의 식과 활용",
+   "일차함수와 일차방정식의 관계",
+   "연립방정식과 그래프"
+  ]
+ ],
+ "중2-2": [
+  [
+   "삼각형의 성질",
+   "이등변삼각형과 직각삼각형",
+   "삼각형의 외심과 내심"
+  ],
+  [
+   "사각형의 성질",
+   "평행사변형",
+   "여러 가지 사각형"
+  ],
+  [
+   "도형의 닮음",
+   "닮은 도형",
+   "삼각형의 닮음 조건",
+   "평행선과 선분의 길이의 비",
+   "삼각형의 무게중심",
+   "닮음의 활용"
+  ],
+  [
+   "피타고라스 정리",
+   "피타고라스 정리와 그 역",
+   "피타고라스 정리의 활용"
+  ],
+  [
+   "확률",
+   "경우의 수",
+   "확률의 뜻과 성질",
+   "확률의 계산"
+  ]
+ ],
+ "중3-1": [
+  [
+   "실수와 그 계산",
+   "제곱근과 실수",
+   "근호를 포함한 식의 계산"
+  ],
+  [
+   "다항식의 곱셈과 인수분해",
+   "다항식의 곱셈과 곱셈 공식",
+   "인수분해"
+  ],
+  [
+   "이차방정식",
+   "이차방정식의 뜻과 풀이",
+   "근의 공식",
+   "이차방정식의 활용"
+  ],
+  [
+   "이차함수",
+   "이차함수와 그래프",
+   "이차함수 y=ax²+bx+c의 그래프",
+   "이차함수의 활용"
+  ]
+ ],
+ "중3-2": [
+  [
+   "삼각비",
+   "삼각비의 뜻과 값",
+   "삼각비의 활용"
+  ],
+  [
+   "원의 성질",
+   "원의 현과 접선",
+   "원주각",
+   "원주각의 활용"
+  ],
+  [
+   "통계",
+   "산포도와 분산, 표준편차",
+   "사분위수와 상자그림",
+   "산점도와 상관관계"
+  ]
+ ],
+ "공통수학1": [
+  [
+   "다항식",
+   "다항식의 연산",
+   "항등식과 나머지정리",
+   "인수분해"
+  ],
+  [
+   "방정식과 부등식",
+   "복소수",
+   "이차방정식의 판별식",
+   "이차방정식의 근과 계수의 관계",
+   "이차방정식과 이차함수",
+   "이차함수의 최대와 최소",
+   "삼차방정식과 사차방정식",
+   "연립이차방정식",
+   "연립일차부등식",
+   "절댓값을 포함한 일차부등식",
+   "이차부등식",
+   "연립이차부등식"
+  ],
+  [
+   "경우의 수",
+   "합의 법칙과 곱의 법칙",
+   "순열",
+   "조합"
+  ],
+  [
+   "행렬",
+   "행렬의 뜻",
+   "행렬의 덧셈, 뺄셈과 실수배",
+   "행렬의 곱셈"
+  ]
+ ]
+}
+const courseLabel=k=>k.includes('-')?k.replace('-',' · ')+'학기':k
+const course=$('course'),chapter=$('chapter'),unit=$('unit')
+for(const k of Object.keys(curriculum))course.add(new Option(courseLabel(k),k))
+function fillChapters(){
+ chapter.replaceChildren(new Option('단원 선택',''))
+ const groups=curriculum[course.value]||[]
+ groups.forEach(([name],i)=>chapter.add(new Option((i+1)+'. '+name,course.value+' · '+(i+1)+'. '+name)))
+ chapter.disabled=!groups.length
+ fillTopics()
+}
+function fillTopics(){
+ const group=curriculum[course.value]?.[chapter.selectedIndex-1]||[]
+ unit.replaceChildren(new Option('대단원 전체',chapter.value))
+ group.slice(1).forEach((name,i)=>unit.add(new Option((i+1)+'. '+name,chapter.value+' › '+name)))
+ $('subLabel').hidden=group.length<2
+}
+course.onchange=fillChapters
+chapter.onchange=fillTopics
+$('errorForm').addEventListener('reset',()=>queueMicrotask(fillChapters))
+fillChapters()
+const parents=new Map()
+for(const [k,groups] of Object.entries(curriculum)){
+ groups.forEach(([name,...parts],i)=>{
+  const parent=k+' · '+(i+1)+'. '+name
+  parents.set(parent,parent)
+  for(const part of parts)parents.set(parent+' › '+part,parent)
+ })
+}
+function filterChoices(rows){
+ const present=new Set(rows.map(r=>r.unit).filter(Boolean))
+ const keys=new Set()
+ for(const [key,parent] of parents)if(present.has(key)){keys.add(parent);keys.add(key)}
+ return [...new Set([...keys,...present])]
+}
+function matchesUnit(key,selected){
+ return !selected||key===selected||parents.get(key)===selected
+}
 let all=[],names=[],visible=[],version=0
 const val=id=>$(id).value
 function options(id,label,values){
@@ -55,7 +452,7 @@ async function load(){
  const page=check(await q);rows.push(...page);if(page.length<500)break
  }
  all=rows.map(decode)
- options('topic','전체 단원',all.map(r=>r.unit))
+ options('topic','전체 단원',filterChoices(all))
  render()
 }
 function tally(rows,k){
@@ -77,7 +474,7 @@ function detail(a,r){
 }
 function render(){
  version++;$('paper').hidden=true
- visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&(!val('topic')||r.unit===val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
+ visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
  $('stats').textContent='오답 '+visible.length+'건 · 확인 대기 '+visible.filter(r=>r.status!=='reviewed').length+'건'
  const list=$('list');list.replaceChildren()
  if(!visible.length)text('p','조건에 맞는 오답이 없습니다.',list)
@@ -129,6 +526,6 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
 $('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;msg('');try{let email=$('email').value.trim();if(!email.includes('@'))email=email.toLowerCase()+'@students.example.com';const data=check(await db.auth.signInWithPassword({email,password:$('pw').value}));$('pw').value='';profile=check(await db.from('profiles').select('*').eq('id',data.user.id).single());if(!['teacher','student'].includes(profile.role)){profile=null;throw Error('등록되지 않은 권한입니다.')}const teacher=profile.role==='teacher';$('login').hidden=true;$('home').hidden=false;$('records').hidden=false;$('submit').hidden=teacher;$('manage').hidden=!teacher;$('filter').hidden=!teacher;$('welcome').textContent=teacher?'선생님 관리자':profile.name+'님';$('recordTitle').textContent=teacher?'전체 학생 오답':'내 오답노트';await load()}catch(e){if(!profile)await db.auth.signOut();msg(e.message)}finally{b.disabled=false}};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('refresh').onclick=()=>load().catch(e=>msg(e.message));
 $('createForm').onsubmit=async e=>{e.preventDefault();if(profile?.role!=='teacher')return;const b=e.submitter;b.disabled=true;msg('');try{const session=check(await db.auth.getSession()).session;if(!session)throw Error('다시 로그인하세요.');const username=$('username').value.trim();const result=await db.functions.invoke('create-student',{headers:{Authorization:'Bearer '+session.access_token},body:{name:$('name').value.trim(),grade:$('grade').value.trim(),username,password:$('studentPw').value}});if(result.error){let detail;try{detail=await result.error.context.json()}catch{}throw Error(detail?.error||result.error.message)}if(!result.data?.success)throw Error(result.data?.error||'계정 생성 결과를 확인할 수 없습니다.');e.target.reset();msg('학생 계정 생성 완료: '+username,true);await load()}catch(e){msg(e.message)}finally{b.disabled=false}};
-$('errorForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const file=$('photo').files[0];if(!file||file.size>5242880)throw Error('5MB 이하 사진을 선택하세요.');const sol=$('solution').files[0];if(!sol||sol.size>5242880)throw Error('풀이 사진은 5MB 이하로 선택하세요.');const path=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(path,file,{contentType:file.type}));const solution=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(solution,sol,{contentType:sol.type}));check(await db.from('wrong_answers').insert({student_id:profile.id,unit:$('unit').value,problem_title:$('problem').value,image_path:path,error_reason:$('reason').value,student_memo:'math-v2:'+JSON.stringify({solution,source:$('source').value,concept:$('concept').value,memo:$('memo').value})}));e.target.reset();msg('제출 완료',true);await load().catch(()=>msg('제출 완료 · 목록을 새로고침하세요.',true))}catch(e){msg(e.message)}finally{b.disabled=false}};
+$('errorForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const file=$('photo').files[0];if(!file||file.size>5242880)throw Error('5MB 이하 사진을 선택하세요.');const sol=$('solution').files[0];if(!sol||sol.size>5242880)throw Error('풀이 사진은 5MB 이하로 선택하세요.');const path=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(path,file,{contentType:file.type}));const solution=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(solution,sol,{contentType:sol.type}));check(await db.from('wrong_answers').insert({student_id:profile.id,unit:unit.value||chapter.value,problem_title:$('problem').value,image_path:path,error_reason:$('reason').value,student_memo:'math-v2:'+JSON.stringify({solution,source:$('source').value,concept:$('concept').value,memo:$('memo').value})}));e.target.reset();msg('제출 완료',true);await load().catch(()=>msg('제출 완료 · 목록을 새로고침하세요.',true))}catch(e){msg(e.message)}finally{b.disabled=false}};
 </script></body></html>
 
