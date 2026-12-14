@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>수학 학습 관리</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#17243b;font:16px system-ui,sans-serif}main{max-width:650px;margin:auto;padding:20px}section,article{background:white;border-radius:18px;padding:20px;margin:14px 0;border:1px solid #e0e6ef}h1{font-size:25px}h2{font-size:19px}label{display:block;margin:12px 0 5px}input,textarea,select,button{font:inherit;width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:10px;margin:5px 0}button{background:#3157d5;color:white;border:0;font-weight:bold;min-height:44px}button:disabled{opacity:.5}img{max-width:100%;max-height:350px}small{color:#53647b}#msg{white-space:pre-wrap;color:#a33}#msg.ok{color:#176b40}[hidden]{display:none!important}nav{display:flex;gap:8px}article{padding:14px;background:#fafbfe}body{line-height:1.55;overflow-wrap:anywhere}h1{color:#213e94}small{display:block}button{cursor:pointer}nav button{background:#eaf0ff;color:#244798}summary{cursor:pointer;font-weight:700;padding:10px 0}img{display:block;margin:10px auto}#paper{white-space:pre-line}#paper article{break-inside:avoid}#paper img{max-height:440px}.space{height:110px;border-bottom:1px dashed #adbcd2}#stats{background:#edf6f5;padding:12px;border-radius:12px;color:#125952}input[type=checkbox]{width:auto;accent-color:#3157d5} @media print{main>:not(#paper),#paper button{display:none!important}main,#paper{max-width:none;padding:0;border:none}body,article{background:white}}nav>*{min-width:0;flex:1}input[type=date]{min-width:0;max-width:100%;padding:8px 3px}#msg:not(:empty){position:sticky;top:6px;background:white;padding:12px;z-index:2;border-radius:12px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}#paper article{white-space:normal}#paper p{white-space:pre-line}@media print{#paper img{max-height:82mm}#paper nav{display:none}}
-</style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 생성 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
+.deletion{border:1px solid #f0c9cf;border-radius:12px;padding:4px 12px;margin:14px 0;background:#fffafa}.deletion summary{color:#ac263e}.deletion>div{display:flex;gap:8px}.deletion button:first-child{background:#b0213d}.deletion button+button{background:#eceef2;color:#34405a}.deletion label{padding:10px 0;border-top:1px solid #eee;margin:0;font-size:14px}.deletion input{accent-color:#b0213d;margin-right:8px}.deletion small{margin:8px 0}</style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
 <label id="subLabel" hidden>세부 단원 (선택)<select id="unit"></select></label>
@@ -431,8 +431,79 @@ function decode(r){
  const n=names.find(n=>n.id===r.student_id)
  return {...r,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:d?.memo??r.student_memo}
 }
+let deleting=false
+function deletionTools(kind,rows,parent){
+ const account=kind==='account'
+ const label=account?'학생 계정':'오답'
+ const panel=text('details','',parent)
+ panel.className='deletion'
+ text('summary',label+' 선택 삭제',panel)
+ const controls=text('div','',panel)
+ const run=text('button','선택 삭제',controls)
+ const cancel=text('button','취소',controls)
+ text('small',account?'학생의 전체 오답과 사진도 함께 삭제됩니다. 조회 필터와 관계없이 적용됩니다.':'선택한 오답의 문제·풀이 사진과 피드백도 삭제됩니다. 시험지 선택과 별개입니다.',panel)
+ const selection=new Set()
+ function update(){
+  run.disabled=!selection.size||deleting
+  run.textContent='선택 삭제 ('+selection.size+')'
+ }
+ panel.ontoggle=()=>{
+  if(!panel.open){
+   selection.clear()
+   panel.querySelectorAll('input').forEach(el=>el.checked=false)
+   update()
+  }
+ }
+ cancel.onclick=()=>panel.open=false
+ const snapshot=new Map(names.map(n=>[n.id,[]]))
+ for(const r of all)snapshot.get(r.student_id)?.push(String(r.id))
+ const total=r=>snapshot.get(r.id).length
+ const describe=r=>account?[r.name,r.grade,'구분 번호 '+r.id.slice(-6),'오답 '+total(r)+'건'].filter(Boolean).join(' · '):[r.name,r.day,r.unit,r.problem_title,String(r.id).slice(-6)].join(' · ')
+ for(const r of rows){
+  const line=text('label',describe(r),panel)
+  const box=document.createElement('input')
+  box.type='checkbox'
+  line.prepend(box)
+  box.onchange=()=>{if(box.checked)selection.add(r);else selection.delete(r);update()}
+ }
+ update()
+ run.onclick=async()=>{
+  if(deleting||profile?.role!=='teacher'||!selection.size)return
+  const chosen=[...selection]
+  const scope=account?'선택한 학생의 로그인 계정과 프로필, 전체 오답과 사진이 영구 삭제됩니다.':'문제와 풀이 사진, 메모, 피드백까지 영구 삭제됩니다.'
+  if(!confirm(label+' '+chosen.length+'건을 삭제할까요?\n\n'+chosen.map(describe).join('\n')+'\n\n'+scope+' 복구할 수 없습니다.'))return
+  deleting=true
+  run.disabled=cancel.disabled=true
+  let done=0,reason=''
+  try{
+   for(const r of chosen){
+    run.textContent='삭제 중 '+(done+1)+' / '+chosen.length
+    const body=account?{kind,student:r.id,expected:snapshot.get(r.id).sort()}:{kind,student:r.student_id,id:r.id}
+    const res=await db.functions.invoke('teacher-delete',{body})
+    if(res.error||res.data?.success!==true){
+     let detail
+     try{detail=await res.error.context.json()}catch{}
+     throw Error(describe(r)+' — '+(detail?.error||'삭제 서버 연결을 확인해 주세요.'))
+    }
+    done++
+   }
+  }catch(err){reason=err.message}
+  finally{deleting=false;cancel.disabled=false;update()}
+  const result=label+' '+chosen.length+'건 중 '+done+'건 삭제 완료'
+  try{
+   await load()
+   msg(result,true)
+  }catch{reason+=' 목록을 새로고침해 주세요.'}
+  if(reason)alert(result+'\n'+reason)
+ }
+}
+
+let canDelete=false
 async function load(){
  const teacher=profile.role==='teacher'
+ if(teacher&&!canDelete){
+  try{canDelete=(await db.functions.invoke('teacher-delete',{body:{kind:'ready'}})).data?.success===true}catch{}
+ }
  names=teacher?check(await db.from('profiles').select('id,name,grade').eq('role','student').order('name')):[profile]
  $('group').hidden=!teacher
  options('group','전체 반',names.map(n=>n.grade))
@@ -452,6 +523,7 @@ async function load(){
  const page=check(await q);rows.push(...page);if(page.length<500)break
  }
  all=rows.map(decode)
+ if(teacher&&canDelete&&names.length)deletionTools('account',names,$('students'))
  options('topic','전체 단원',filterChoices(all))
  render()
 }
@@ -477,6 +549,7 @@ function render(){
  visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
  $('stats').textContent='오답 '+visible.length+'건 · 확인 대기 '+visible.filter(r=>r.status!=='reviewed').length+'건'
  const list=$('list');list.replaceChildren()
+ if(profile.role==='teacher'&&canDelete&&visible.length)deletionTools('answer',visible,list)
  if(!visible.length)text('p','조건에 맞는 오답이 없습니다.',list)
  for(const r of visible){
  const a=text('article','',list),label=text('label',' '+r.problem_title+' · '+(r.status==='reviewed'?'확인 완료':'확인 대기'),a)
