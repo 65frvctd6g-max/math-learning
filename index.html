@@ -41,6 +41,12 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 #pageTotal{display:block;color:#244798;font-weight:650;margin:4px 0 10px}
 #pdfLink{display:block;text-align:center;text-decoration:none;padding:12px;border-radius:10px;background:#3157d5;color:#fff;font-weight:700;margin-bottom:8px}
 #paper .sheets img{width:100%;height:auto;max-height:none;box-shadow:0 1px 7px #17243733}
+#teacherFooter{display:none}
+@page studyMaterial{size:A4 portrait;margin:12mm 12mm 20mm}
+@media print{
+ #paper.studyMaterial{page:studyMaterial}
+ #paper.studyMaterial #teacherFooter{display:block;position:fixed;right:0;bottom:-10mm;text-align:right;font:700 10pt/1.2 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#172437}
+}
 @page quizpage{size:A4 portrait;margin:0}
 @media print{
  #pdfLink,#paper .sheets p{display:none!important}
@@ -73,7 +79,7 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <label>자동 출제 문항 수<input id="count" type="number" min="1" required value="5"></label><small>확인 완료된 문제만 출제합니다. 직접 선택하면 체크한 문제만, 선택하지 않으면 최근 문제부터 출제합니다.</small>
 <label>시험지 배치<select id="pageSize"><option value="2">2분할 · 한 장에 2문항 (좌우)</option><option value="4">4분할 · 한 장에 4문항 (2 × 2)</option></select></label>
 <output id="pageTotal" aria-live="polite"></output>
-<button id="quiz">오답테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><div id="sharePanel" hidden><span id="fileLabel"></span><button id="shareQuiz" type="button">카카오톡으로 PDF 공유</button><small id="shareGuide" role="status"></small></div><a id="pdfLink" hidden>오답테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
+<button id="quiz">오답테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><div id="sharePanel" hidden><span id="fileLabel"></span><button id="shareQuiz" type="button">카카오톡으로 PDF 공유</button><small id="shareGuide" role="status"></small></div><a id="pdfLink" hidden>오답테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><footer id="teacherFooter">여수민T</footer><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
 const $=id=>document.getElementById(id);let profile;const bucket=db.storage.from('wrong-answer-images');function msg(s,ok=false){$('msg').textContent=s||'';$('msg').classList.toggle('ok',ok)}function check(r){if(r.error)throw r.error;return r.data}function text(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
@@ -830,7 +836,11 @@ function drawSheet(c,items,start,k,total,who,caption){
  }
  rule(115,2806,1985,2806,3,'#586575')
  write('오답테스트',115,2864,29,500,true)
- write((1+start/k)+' / '+Math.ceil(total/k),1790,2864,30,195,true)
+ c.textAlign='center'
+ write((1+start/k)+' / '+Math.ceil(total/k),1050,2864,30,300,true)
+ c.textAlign='right'
+ write('여수민T',1985,2864,36,300,true)
+ c.textAlign='left'
 }
 let quizFile=null
 function quizName(student,date=new Date()){
@@ -1086,7 +1096,7 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
   }catch{ return alert('확인 상태를 조회하지 못했습니다. 다시 시도해 주세요.') }
   if(epoch!==version)return
  }
- clearSheets();$('paper').hidden=false;out.replaceChildren()
+ clearSheets();$('paper').className=quiz?'':'studyMaterial';$('paper').hidden=false;out.replaceChildren()
  if(quiz){
   const print=$('paper').querySelector('button');print.disabled=true
   $('paper').scrollIntoView()
