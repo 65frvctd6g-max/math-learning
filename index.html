@@ -1,5 +1,10 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>수학 학습 관리</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#17243b;font:16px system-ui,sans-serif}main{max-width:650px;margin:auto;padding:20px}section,article{background:white;border-radius:18px;padding:20px;margin:14px 0;border:1px solid #e0e6ef}h1{font-size:25px}h2{font-size:19px}label{display:block;margin:12px 0 5px}input,textarea,select,button{font:inherit;width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:10px;margin:5px 0}button{background:#3157d5;color:white;border:0;font-weight:bold;min-height:44px}button:disabled{opacity:.5}img{max-width:100%;max-height:350px}small{color:#53647b}#msg{white-space:pre-wrap;color:#a33}#msg.ok{color:#176b40}[hidden]{display:none!important}nav{display:flex;gap:8px}article{padding:14px;background:#fafbfe}body{line-height:1.55;overflow-wrap:anywhere}h1{color:#213e94}small{display:block}button{cursor:pointer}nav button{background:#eaf0ff;color:#244798}summary{cursor:pointer;font-weight:700;padding:10px 0}img{display:block;margin:10px auto}#paper{white-space:pre-line}#paper article{break-inside:avoid}#paper img{max-height:440px}.space{height:110px;border-bottom:1px dashed #adbcd2}#stats{background:#edf6f5;padding:12px;border-radius:12px;color:#125952}input[type=checkbox]{width:auto;accent-color:#3157d5} @media print{main>:not(#paper),#paper button{display:none!important}main,#paper{max-width:none;padding:0;border:none}body,article{background:white}}nav>*{min-width:0;flex:1}input[type=date]{min-width:0;max-width:100%;padding:8px 3px}#msg:not(:empty){position:sticky;top:6px;background:white;padding:12px;z-index:2;border-radius:12px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}#paper article{white-space:normal}#paper p{white-space:pre-line}@media print{#paper img{max-height:82mm}#paper nav{display:none}}
-.deletion{border:1px solid #f0c9cf;border-radius:12px;padding:4px 12px;margin:14px 0;background:#fffafa}.deletion summary{color:#ac263e}.deletion>div{display:flex;gap:8px}.deletion button:first-child{background:#b0213d}.deletion button+button{background:#eceef2;color:#34405a}.deletion label{padding:10px 0;border-top:1px solid #eee;margin:0;font-size:14px}.deletion input{accent-color:#b0213d;margin-right:8px}.deletion small{margin:8px 0}.studentRow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e4e8ef;overflow-wrap:anywhere}
+.deletion{border:1px solid #f0c9cf;border-radius:12px;padding:4px 12px;margin:14px 0;background:#fffafa}.deletion summary{color:#ac263e}.deletion>div{display:flex;gap:8px}.deletion button:first-child{background:#b0213d}.deletion button+button{background:#eceef2;color:#34405a}.deletion label{padding:10px 0;border-top:1px solid #eee;margin:0;font-size:14px}.deletion input{accent-color:#b0213d;margin-right:8px}.deletion small{margin:8px 0}.classRoster{margin:14px 0;border:1px solid #dbe4f5;border-radius:13px;overflow:hidden}
+.classRoster>summary{padding:13px 12px;background:#edf3ff;color:#22458e;overflow-wrap:anywhere}
+.classRoster>summary small{float:right;color:#365999;font-size:14px}
+.classRoster>.studentRow{margin:0 10px;overflow-wrap:anywhere}
+.classRoster>.studentRow~.studentRow{border-top:1px solid #edf0f6}
+.studentRow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e4e8ef;overflow-wrap:anywhere}
 button.removeOne{background:white;color:#a32139;border:1px solid #ecc2cb;width:auto;flex:none;padding:10px 13px;min-height:44px;font-size:14px}
 article .removeOne{display:block;margin:16px 0 0 auto}
 
@@ -103,6 +108,11 @@ article .removeOne{display:block;margin:16px 0 0 auto}
  .reportChart.cause{break-inside:avoid}
 }
 
+.classRoster{margin:14px 0;border:1px solid #dbe4f5;border-radius:13px;overflow:hidden}
+.classRoster>summary{padding:13px 12px;background:#edf3ff;color:#22458e;overflow-wrap:anywhere}
+.classRoster>summary small{float:right;color:#365999;font-size:14px}
+.classRoster>.studentRow{margin:0 10px;overflow-wrap:anywhere}
+.classRoster>.studentRow~.studentRow{border-top:1px solid #edf0f6}
 .studentRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:9px 0}
 .studentRow span{flex:1;min-width:80px}
 .studentRow .editStudent{background:#e7efff;color:#244798;width:auto;padding:10px 14px;font-size:14px}
@@ -729,6 +739,40 @@ function editStudent(n,row,host){
 }
 
 let canDelete=false
+const rosterOrder=new Intl.Collator('ko',{numeric:true})
+function gradeRank(label){
+ if(!label)return 100
+ const match=label.match(/(초|중|고)\s*(?:등학교|학교|등부|등|학|등과정|등학생|학생|부)?\s*([1-6])(?!\d)/)
+ if(!match)return 99
+ const grade=Number(match[2])
+ return match[1]==='초'?grade:grade>3?99:(match[1]==='중'?6:9)+grade
+}
+function groupRoster(students){
+ const groups=new Map()
+ for(const student of students){
+  const label=(student.grade||'').trim().replace(/\s+/g,' ')
+  if(!groups.has(label))groups.set(label,[])
+  groups.get(label).push(student)
+ }
+ for(const members of groups.values())members.sort((a,b)=>rosterOrder.compare(a.name,b.name))
+ return [...groups].sort(([a],[b])=>gradeRank(a)-gradeRank(b)||rosterOrder.compare(a,b))
+}
+function showRoster(groups,host,addDelete){
+ for(const [label,members] of groups){
+  const section=text('details','',host)
+  section.className='classRoster'
+  section.open=true
+  const title=text('summary',label||'학년 / 반 미지정',section)
+  text('small',members.length+'명',title)
+  for(const n of members){
+   const row=text('div','',section)
+   row.className='studentRow'
+   text('span',n.name,row)
+   editStudent(n,row,section)
+   addDelete(n,row)
+  }
+ }
+}
 async function load(){
  const teacher=profile.role==='teacher'
  $('quizTools').hidden=!teacher
@@ -737,6 +781,8 @@ async function load(){
   try{canDelete=(await db.functions.invoke('teacher-delete',{body:{kind:'ready'}})).data?.success===true}catch{}
  }
  names=teacher?check(await db.from('profiles').select('id,name,grade').eq('role','student').order('name')):[profile]
+ const groups=teacher?groupRoster(names):[]
+ if(teacher)names=groups.flatMap(([,members])=>members)
  $('group').hidden=!teacher
  options('group','전체 반',names.map(n=>n.grade))
  const old=val('filter')
@@ -759,13 +805,7 @@ async function load(){
   const host=$('students')
   if(!canDelete)text('p','삭제 서버에 연결할 수 없습니다. 새로고침 후에도 버튼이 비활성 상태라면 Supabase의 teacher-delete 배포 상태를 확인하세요.',host)
   const addDelete=deletionTools('account',names,host)
-  for(const n of names){
-   const row=text('div','',host)
-   row.className='studentRow'
-   text('span',[n.name,n.grade].filter(Boolean).join(' · '),row)
-   editStudent(n,row,host)
-   addDelete(n,row)
-  }
+  showRoster(groups,host,addDelete)
  }
  options('topic','전체 단원',filterChoices(all))
  render()
