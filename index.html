@@ -37,6 +37,18 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 #pickReviewed{flex:2;background:#087848;color:white}
 #pickReviewed,#clearQuiz{padding:10px 2px;font-size:15px}
 #quizSummary{display:block;color:#244798;font-weight:650;font-size:14px;margin:6px 0}
+
+#pageTotal{display:block;color:#244798;font-weight:650;margin:4px 0 10px}
+#pdfLink{display:block;text-align:center;text-decoration:none;padding:12px;border-radius:10px;background:#3157d5;color:#fff;font-weight:700;margin-bottom:8px}
+#paper .sheets img{width:100%;height:auto;max-height:none;box-shadow:0 1px 7px #17243733}
+@page quizpage{size:A4 portrait;margin:0}
+@media print{
+ #pdfLink,#paper .sheets p{display:none!important}
+ #paper{margin:0;border-radius:0}
+ #paper .sheets{page:quizpage;white-space:normal;line-height:0}
+ #paper .sheets img{width:100%;height:auto;margin:0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}
+ #paper .sheets img+img{break-before:page;page-break-before:always}
+}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -55,7 +67,9 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <nav><button id="pickReviewed">확인 완료 전체 선택</button><button id="clearQuiz">선택 해제</button></nav>
 <output id="quizSummary" aria-live="polite"></output>
 <label>자동 출제 문항 수<input id="count" type="number" min="1" required value="5"></label><small>확인 완료된 문제만 출제합니다. 직접 선택하면 체크한 문제만, 선택하지 않으면 최근 문제부터 출제합니다.</small>
-<button id="quiz">일일 테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
+<label>시험지 배치<select id="pageSize"><option value="2">2분할 · 한 장에 2문항 (위아래)</option><option value="4">4분할 · 한 장에 4문항 (2 × 2)</option></select></label>
+<output id="pageTotal" aria-live="polite"></output>
+<button id="quiz">일일 테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><a id="pdfLink" hidden>일일 테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
 const $=id=>document.getElementById(id);let profile;const bucket=db.storage.from('wrong-answer-images');function msg(s,ok=false){$('msg').textContent=s||'';$('msg').classList.toggle('ok',ok)}function check(r){if(r.error)throw r.error;return r.data}function text(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
@@ -710,12 +724,147 @@ let statusGroup='all'
 const groups=['all','reviewed','pending','rejected']
 function inGroup(r){return statusGroup==='all'||statusOf(r)===statusGroup}
 function eligible(){return visible.filter(r=>inGroup(r)&&r.status==='reviewed')}
+const perPage=()=>val('pageSize')==='4'?4:2
+function pageCount(){
+ const pool=eligible(),manual=pool.filter(r=>r.box?.checked).length
+ const n=manual||Math.min(pool.length,Math.max(0,Math.floor(Number(val('count'))||0)))
+ $('pageTotal').textContent='A4 세로 · '+n+'문항 · 총 '+Math.ceil(n/perPage())+'장'
+}
+$('pageSize').onchange=pageCount
+$('count').oninput=pageCount
+
+// One JPEG per A4 page keeps the same line breaks and margins on mobile and desktop.
+function makePdf(pages){
+ const bytes=s=>new TextEncoder().encode(s)
+ const chunks=[],offsets=[0]
+ let size=0
+ function add(data){
+  const part=typeof data==='string'?bytes(data):data
+  chunks.push(part);size+=part.size??part.length
+ }
+ function obj(n,body){offsets[n]=size;add(n+' 0 obj\n'+body+'\n')}
+ add('%PDF-1.4\n%âãÏÓ\n')
+ obj(1,'<< /Type /Catalog /Pages 2 0 R >>\nendobj')
+ obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+3*i)+' 0 R').join(' ')+'] >>\nendobj')
+ pages.forEach((jpg,i)=>{
+  const n=3+i*3
+  obj(n,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Resources << /XObject << /Im '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R >>\nendobj')
+  obj(n+1,'<< /Type /XObject /Subtype /Image /Width 2100 /Height 2970 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.size+' >>\nstream')
+  add(jpg);add('\nendstream\nendobj\n')
+  const draw='q 595.276 0 0 841.89 0 0 cm /Im Do Q\n'
+  obj(n+2,'<< /Length '+draw.length+' >>\nstream')
+  add(draw+'endstream\nendobj\n')
+ })
+ const xref=size
+ add('xref\n0 '+offsets.length+'\n0000000000 65535 f \n')
+ for(const offset of offsets.slice(1))add(String(offset).padStart(10,'0')+' 00000 n \n')
+ add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n')
+ return new Blob(chunks,{type:'application/pdf'})
+}
+function drawSheet(c,items,start,k,total,who,caption){
+ const cols=k/2,w=1870/cols,h=1260
+ c.fillStyle='white';c.fillRect(0,0,2100,2970)
+ function write(value,x,y,px,max,bold=false,color='#172437'){
+  c.font=(bold?'700 ':'400 ')+px+'px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans CJK JP", sans-serif'
+  c.fillStyle=color
+  const str=String(value).replace(/\s+/g,' ').trim()
+  let s=str.slice(0,140)
+  if(s!==str||c.measureText(s).width>max){
+   while(s&&c.measureText(s+'…').width>max)s=s.slice(0,-1)
+   s+='…'
+  }
+  c.fillText(s,x,y)
+ }
+ function rule(x,y,x2,y2,width=2,color='#aeb7c1'){
+  c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke()
+ }
+ write('일일 테스트',115,170,64,530,true)
+ write('이름',1315,166,32,100,true)
+ write(who||'',1420,166,39,550,true)
+ rule(1410,187,1985,187)
+ write(caption,118,242,32,1500,false,'#465565')
+ write('총 '+total+'문항',1730,242,32,250,true)
+ rule(115,286,1985,286,5,'#26384a')
+ rule(115,1546,1985,1546)
+ if(cols===2)rule(1050,286,1050,2806)
+ for(const [i,item] of items.entries()){
+  const x=115+(i%cols)*w,y=286+Math.floor(i/cols)*h
+  write(String(start+i+1).padStart(2,'0'),x+24,y+75,47,125,true)
+  write(item.title,x+150,y+72,34,w-182,true)
+  const im=item.img
+  const scale=Math.min((w-68)/im.naturalWidth,775/im.naturalHeight)
+  const iw=im.naturalWidth*scale,ih=im.naturalHeight*scale
+  c.drawImage(im,x+34,y+108,iw,ih)
+  write('답',x+w-455,y+h-57,32,70,true)
+  rule(x+w-393,y+h-49,x+w-34,y+h-49,2,'#66717d')
+ }
+ rule(115,2806,1985,2806,3,'#586575')
+ write('일일 테스트',115,2864,29,500,true)
+ write((1+start/k)+' / '+Math.ceil(total/k),1790,2864,30,195,true)
+}
+let printUrls=[]
+function clearSheets(){
+ for(const url of printUrls)URL.revokeObjectURL(url)
+ printUrls=[]
+ $('pdfLink').hidden=true
+ $('pdfLink').removeAttribute('href')
+ $('output').className=''
+}
+async function quizImage(row){
+ const file=check(await bucket.download(row.image_path))
+ const url=URL.createObjectURL(file),im=new Image()
+ try{
+  im.src=url;await im.decode()
+  if(!im.naturalWidth||!im.naturalHeight)throw Error()
+  return im
+ }finally{URL.revokeObjectURL(url)}
+}
+async function createSheets(rows,who,epoch,print){
+ const k=perPage(),pages=[],out=$('output')
+ const caption=[val('group'),val('bookFilter'),val('topic'),val('origin'),[val('start'),val('end')].filter(Boolean).join(' ~ ')].filter(Boolean).join(' · ')||'오답 복습'
+ out.className='sheets'
+ const progress=text('p','시험지 준비 중…',out)
+ const canvas=document.createElement('canvas')
+ canvas.width=2100;canvas.height=2970
+ let problem=''
+ try{
+  for(let i=0;i<rows.length;i+=k){
+   const items=[]
+   for(const row of rows.slice(i,i+k)){
+    if(epoch!==version)return
+    problem=row.problem_title
+    progress.textContent='문제 사진 준비 중 · '+(i+items.length+1)+' / '+rows.length
+    items.push({title:problem,img:await quizImage(row)})
+   }
+   if(epoch!==version)return
+   problem=''
+   drawSheet(canvas.getContext('2d'),items,i,k,rows.length,who,caption)
+   const jpg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error()),'image/jpeg',.94))
+   if(epoch!==version)return
+   pages.push(jpg)
+   const preview=new Image();preview.alt='일일 테스트 '+pages.length+'쪽'
+   const url=URL.createObjectURL(jpg);printUrls.push(url)
+   preview.src=url;out.append(preview);await preview.decode()
+  }
+  if(epoch!==version)return
+  const link=$('pdfLink'),url=URL.createObjectURL(makePdf(pages));printUrls.push(url)
+  link.href=url;link.download='일일테스트_'+k+'분할_'+rows.length+'문항.pdf';link.hidden=false
+  progress.textContent='A4 · '+k+'분할 · '+rows.length+'문항 · '+pages.length+'장'
+  print.disabled=false
+ }catch{
+  if(epoch!==version)return
+  clearSheets();out.replaceChildren()
+  text('p',problem?'문제 사진을 불러올 수 없습니다. '+problem+' 문항을 확인해 주세요.':'시험지 생성에 실패했습니다. 문항 수를 줄여 다시 시도해 주세요.',out)
+ }finally{canvas.width=canvas.height=1}
+}
+
 function syncQuiz(){
  if(profile?.role!=='teacher')return
  const pool=eligible(),n=pool.filter(r=>r.box?.checked).length
  $('pickReviewed').disabled=!pool.length||n===pool.length
  $('clearQuiz').disabled=!n
  $('count').disabled=!!n||!pool.length
+ pageCount()
  $('quiz').disabled=!pool.length
  $('quizSummary').textContent=pool.length?'출제 가능 '+pool.length+'문항 · 직접 선택 '+n+'문항':'현재 목록에 확인 완료된 문제가 없습니다.'
  $('quiz').textContent=n?'선택한 '+n+'문항으로 일일 테스트 만들기':'일일 테스트 만들기'
@@ -853,7 +1002,7 @@ function render(){
  if(profile.role!=='teacher')$('emptyStatus').hidden=!!visible.length
 }
 for(const id of ['filter','group','topic','origin','bookFilter','start','end'])$(id).onchange=render
-$('close').onclick=()=>{$('paper').hidden=true;$('records').scrollIntoView()}
+$('close').onclick=()=>{version++;clearSheets();$('output').replaceChildren();$('paper').hidden=true;$('records').scrollIntoView()}
 for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  if(mode==='quiz'&&profile?.role!=='teacher')return
  const quiz=mode==='quiz',out=$('output'),pool=quiz?eligible():visible.filter(inGroup)
@@ -871,8 +1020,13 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
   }catch{ return alert('확인 상태를 조회하지 못했습니다. 다시 시도해 주세요.') }
   if(epoch!==version)return
  }
- $('paper').hidden=false;out.replaceChildren()
- text('h2',quiz?'일일 테스트':mode==='note'?'오답노트':'학습 보고서',out)
+ clearSheets();$('paper').hidden=false;out.replaceChildren()
+ if(quiz){
+  const print=$('paper').querySelector('button');print.disabled=true
+  $('paper').scrollIntoView()
+  return createSheets(rows,names.find(n=>n.id===val('filter'))?.name,epoch,print)
+ }
+ text('h2',mode==='note'?'오답노트':'학습 보고서',out)
  const who=names.find(n=>n.id===val('filter'))?.name||(profile.role==='student'?profile.name:val('group'))
  text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),val('bookFilter'),!quiz&&states[statusGroup],(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
  $('paper').scrollIntoView()
@@ -889,8 +1043,7 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  if(version!==epoch)return
  const a=text('article','',out);text('h3',(i+1)+'. '+r.problem_title,a)
  await photo(a,r.image_path,'문제 사진')
- if(quiz)text('div','답 __________________',a).className='space'
- else{
+ {
   detail(a,r)
   if(r.solution)await photo(a,r.solution,'풀이 사진')
   if(r.has_feedback_photo){
@@ -899,7 +1052,7 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
   }
  }
  }
- if(version===epoch){print.disabled=quiz&&!!out.querySelector('small');if(print.disabled)text('p','문제 사진을 불러오지 못했습니다. 해당 문항을 제외하거나 다시 시도하세요.',out)}
+ if(version===epoch)print.disabled=false
 }
 $('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;msg('');try{let email=$('email').value.trim();if(!email.includes('@'))email=email.toLowerCase()+'@students.example.com';const data=check(await db.auth.signInWithPassword({email,password:$('pw').value}));$('pw').value='';profile=check(await db.from('profiles').select('*').eq('id',data.user.id).single());if(!['teacher','student'].includes(profile.role)){profile=null;throw Error('등록되지 않은 권한입니다.')}const teacher=profile.role==='teacher';$('login').hidden=true;$('home').hidden=false;$('records').hidden=false;$('submit').hidden=teacher;$('manage').hidden=!teacher;$('filter').hidden=!teacher;$('welcome').textContent=teacher?'선생님 관리자':profile.name+'님';$('recordTitle').textContent=teacher?'전체 학생 오답':'내 오답노트';await load()}catch(e){if(!profile)await db.auth.signOut();msg(e.message)}finally{b.disabled=false}};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('refresh').onclick=()=>load().catch(e=>msg(e.message));
