@@ -764,8 +764,11 @@ function makePdf(pages){
 function drawSheet(c,items,start,k,total,who,caption){
  const cols=2,w=1870/cols,h=k===2?2520:1260
  c.fillStyle='white';c.fillRect(0,0,2100,2970)
- function write(value,x,y,px,max,bold=false,color='#172437'){
+ function font(px,bold){
   c.font=(bold?'700 ':'400 ')+px+'px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans CJK JP", sans-serif'
+ }
+ function write(value,x,y,px,max,bold=false,color='#172437'){
+  font(px,bold)
   c.fillStyle=color
   const str=String(value).replace(/\s+/g,' ').trim()
   let s=str.slice(0,140)
@@ -790,11 +793,34 @@ function drawSheet(c,items,start,k,total,who,caption){
  for(const [i,item] of items.entries()){
   const x=115+(i%cols)*w,y=286+Math.floor(i/cols)*h
   write(String(start+i+1).padStart(2,'0'),x+24,y+75,47,125,true)
-  write(item.title,x+150,y+72,34,w-182,true)
+  const left=x+135,limit=w-162
+  let baseline=y+72
+  function heading(value,bold,px){
+   font(px,bold)
+   c.fillStyle=bold?'#172437':'#626d7a'
+   let rest=value.replace(/\s+/g,' ').trim()
+   for(let line=0;rest;line++){
+    let cut=rest.length
+    if(line<2&&c.measureText(rest).width>limit){
+     while(cut>1&&c.measureText(rest.slice(0,cut)).width>limit)cut--
+     const prefix=rest.slice(0,cut)
+     const divider=prefix.indexOf(' › ')
+     const space=prefix.lastIndexOf(' ')
+     if(divider>0)cut=divider
+     else if(space>cut/2)cut=space
+    }
+    c.fillText(rest.slice(0,cut).trim(),left,baseline,limit)
+    rest=rest.slice(cut).trim()
+    baseline+=px+12
+   }
+  }
+  heading(item.unit||'단원 미지정',true,36)
+  heading([item.book||'교재 미지정',item.title||'번호 미지정'].join(' · '),false,32)
+  const photoY=baseline-9
   const im=item.img
-  const scale=Math.min((w-68)/im.naturalWidth,775/im.naturalHeight)
+  const scale=Math.min((w-68)/im.naturalWidth,Math.min(775,y+h-335-photoY)/im.naturalHeight)
   const iw=im.naturalWidth*scale,ih=im.naturalHeight*scale
-  c.drawImage(im,x+34,y+108,iw,ih)
+  c.drawImage(im,x+34,photoY,iw,ih)
   write('답',x+w-455,y+h-57,32,70,true)
   rule(x+w-393,y+h-49,x+w-34,y+h-49,k===2?3:2,'#66717d')
  }
@@ -834,7 +860,7 @@ async function createSheets(rows,who,epoch,print){
     if(epoch!==version)return
     problem=row.problem_title
     progress.textContent='문제 사진 준비 중 · '+(i+items.length+1)+' / '+rows.length
-    items.push({title:problem,img:await quizImage(row)})
+    items.push({unit:row.unit,book:row.book,title:problem,img:await quizImage(row)})
    }
    if(epoch!==version)return
    problem=''
