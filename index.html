@@ -27,6 +27,16 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 .attachment button,.saveFeedback{background:#e9efff;color:#234795}
 .attachment small{white-space:pre-line}
 .attachment img{max-height:240px}
+
+#statusTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+#statusTabs button{background:white;border:1px solid #dce3ee;color:#44536b;font-size:14px;padding:8px 1px;margin:0;white-space:pre-line;line-height:1.45;letter-spacing:-.5px}
+#statusTabs #tab-reviewed{color:#06603c;background:#e1f7eb}
+#statusTabs #tab-pending{color:#674500;background:#fff1b1}
+#statusTabs #tab-rejected{color:#9c1830;background:#ffe5e8}
+#statusTabs button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+#pickReviewed{flex:2;background:#087848;color:white}
+#pickReviewed,#clearQuiz{padding:10px 2px;font-size:15px}
+#quizSummary{display:block;color:#244798;font-weight:650;font-size:14px;margin:6px 0}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -38,9 +48,13 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <select id="bookFilter" aria-label="교재별 오답 조회"></select>
 <select id="origin" aria-label="출처"><option value="">모든 출처</option><option>수업</option><option>숙제</option><option>재시험</option><option>미분류</option></select>
 <nav><label>시작일<input type="date" id="start"></label><label>종료일<input type="date" id="end"></label></nav>
-<p id="stats" aria-live="polite"></p><details open><summary id="materialsTitle">학습 자료 보기</summary>
+<div id="statusTabs" role="group" aria-label="상태별 오답 조회" hidden>
+<button id="tab-all"></button><button id="tab-reviewed"></button><button id="tab-pending"></button><button id="tab-rejected"></button>
+</div><p id="stats" aria-live="polite"></p><details open><summary id="materialsTitle">학습 자료 보기</summary>
 <div id="quizTools" hidden>
-<label>시험 문항 수<input id="count" type="number" min="1" required value="5"></label><small>체크한 문제가 있으면 문항 수와 관계없이 선택한 문제만 출제합니다. 선택이 없으면 조회 결과에서 최근 순으로 출제합니다.</small>
+<nav><button id="pickReviewed">확인 완료 전체 선택</button><button id="clearQuiz">선택 해제</button></nav>
+<output id="quizSummary" aria-live="polite"></output>
+<label>자동 출제 문항 수<input id="count" type="number" min="1" required value="5"></label><small>확인 완료된 문제만 출제합니다. 직접 선택하면 체크한 문제만, 선택하지 않으면 최근 문제부터 출제합니다.</small>
 <button id="quiz">일일 테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
@@ -498,6 +512,10 @@ function deletionTools(kind,rows,parent){
   const box=document.createElement('input')
   box.type='checkbox'
   line.prepend(box)
+  if(!account)r.filterDelete=hide=>{
+   line.hidden=hide
+   if(hide&&box.checked){box.checked=false;selection.delete(r);update()}
+  }
   box.onchange=()=>{if(box.checked)selection.add(r);else selection.delete(r);update()}
  }
  update()
@@ -688,8 +706,57 @@ function showStatus(badge,r){
  badge.className='badge '+statusOf(r)
  badge.textContent=states[statusOf(r)]
 }
+let statusGroup='all'
+const groups=['all','reviewed','pending','rejected']
+function inGroup(r){return statusGroup==='all'||statusOf(r)===statusGroup}
+function eligible(){return visible.filter(r=>inGroup(r)&&r.status==='reviewed')}
+function syncQuiz(){
+ if(profile?.role!=='teacher')return
+ const pool=eligible(),n=pool.filter(r=>r.box?.checked).length
+ $('pickReviewed').disabled=!pool.length||n===pool.length
+ $('clearQuiz').disabled=!n
+ $('count').disabled=!!n||!pool.length
+ $('quiz').disabled=!pool.length
+ $('quizSummary').textContent=pool.length?'출제 가능 '+pool.length+'문항 · 직접 선택 '+n+'문항':'현재 목록에 확인 완료된 문제가 없습니다.'
+ $('quiz').textContent=n?'선택한 '+n+'문항으로 일일 테스트 만들기':'일일 테스트 만들기'
+}
 function showStats(){
+ const teacher=profile.role==='teacher'
+ $('stats').hidden=teacher
+ $('statusTabs').hidden=!teacher
  $('stats').textContent='전체 '+visible.length+'건 · '+counts(visible)
+ if(!teacher){statusGroup='all';return}
+ for(const k of groups){
+  const btn=$('tab-'+k)
+  btn.textContent=(states[k]||'전체')+'\n'+(k==='all'?visible.length:visible.filter(r=>statusOf(r)===k).length)+'건'
+  btn.setAttribute('aria-pressed',String(statusGroup===k))
+ }
+ for(const r of visible){
+  const hide=!inGroup(r)
+  r.card.hidden=hide
+  r.box.disabled=r.status!=='reviewed'
+  if(hide||r.box.disabled)r.box.checked=false
+  r.filterDelete?.(hide)
+ }
+ $('emptyStatus').hidden=visible.some(inGroup)
+ syncQuiz()
+}
+for(const k of groups)$('tab-'+k).onclick=()=>{
+ if(profile?.role!=='teacher'||k===statusGroup)return
+ statusGroup=k;version++;$('paper').hidden=true;showStats()
+}
+for(const id of ['pickReviewed','clearQuiz'])$(id).onclick=()=>{
+ if(profile?.role!=='teacher')return
+ for(const r of eligible())r.box.checked=id==='pickReviewed'
+ syncQuiz()
+}
+async function stillReviewed(rows){
+ for(let i=0;i<rows.length;i+=80){
+  const ids=rows.slice(i,i+80).map(r=>r.id)
+  const found=check(await db.from('wrong_answers').select('id').eq('status','reviewed').in('id',ids))
+  if(found.length!==ids.length)return false
+ }
+ return true
 }
 function review(a,r,badge,info){
  const f=text('textarea','',a);f.placeholder='피드백 또는 반려 사유 (선택)';f.value=r.teacher_feedback||''
@@ -758,18 +825,18 @@ function rewrite(a,r){
 function render(){
  version++;$('paper').hidden=true
  visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&(!val('bookFilter')||val('bookFilter')===r.book)&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
- showStats()
  const revised=new Set(all.filter(x=>x.revisionOf).map(x=>x.student_id+'/'+x.revisionOf))
  const list=$('list');list.replaceChildren()
  const addDelete=profile.role==='teacher'&&visible.length?deletionTools('answer',visible,list):null
  if(addDelete&&!canDelete)text('small','삭제 서버 연결을 확인할 수 없어 삭제가 비활성화됐습니다. 새로고침해 주세요.',list)
- if(!visible.length)text('p','조건에 맞는 오답이 없습니다.',list)
+ text('p','조건에 맞는 오답이 없습니다.',list).id='emptyStatus'
  for(const r of visible){
  const a=text('article','',list),head=text('div','',a);head.className='noteHead'
  const label=text('label',(r.revisionOf?'재제출 · ':'')+r.problem_title,head)
  const badge=text('span','',head);showStatus(badge,r)
  if(profile.role==='teacher'){
   const box=document.createElement('input');box.type='checkbox';label.prepend(box);r.box=box
+  r.card=a;box.onchange=syncQuiz
  }else delete r.box
  const info=text('div','',a);detail(info,r);feedbackViewer(info,r)
  const wrap=text('details','',a);text('summary','사진 보기',wrap)
@@ -782,21 +849,32 @@ function render(){
  else rewrite(a,r)
  }
  }
+ showStats()
+ if(profile.role!=='teacher')$('emptyStatus').hidden=!!visible.length
 }
 for(const id of ['filter','group','topic','origin','bookFilter','start','end'])$(id).onchange=render
 $('close').onclick=()=>{$('paper').hidden=true;$('records').scrollIntoView()}
 for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  if(mode==='quiz'&&profile?.role!=='teacher')return
- const quiz=mode==='quiz',out=$('output'),selected=quiz?visible.filter(r=>r.box?.checked):[]
- let rows=quiz&&selected.length?selected:visible
+ const quiz=mode==='quiz',out=$('output'),pool=quiz?eligible():visible.filter(inGroup)
+ const selected=quiz?pool.filter(r=>r.box?.checked):[]
+ let rows=selected.length?selected:pool
+ if(quiz&&!rows.length)return alert('확인 완료된 문제가 없습니다.')
  if(!rows.length)return alert('먼저 오답을 조회하세요.')
  if(quiz&&!selected.length&&!$('count').reportValidity())return
  if(quiz&&!selected.length)rows=rows.slice(0,Number(val('count')))
  const epoch=++version
+ if(quiz){
+  $('paper').hidden=true
+  try{
+   if(!await stillReviewed(rows))return alert('확인 상태가 바뀐 문제가 있어요. 새로고침 후 다시 선택해 주세요.')
+  }catch{ return alert('확인 상태를 조회하지 못했습니다. 다시 시도해 주세요.') }
+  if(epoch!==version)return
+ }
  $('paper').hidden=false;out.replaceChildren()
  text('h2',quiz?'일일 테스트':mode==='note'?'오답노트':'학습 보고서',out)
  const who=names.find(n=>n.id===val('filter'))?.name||(profile.role==='student'?profile.name:val('group'))
- text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),val('bookFilter'),(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
+ text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),val('bookFilter'),!quiz&&states[statusGroup],(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
  $('paper').scrollIntoView()
  const print=$('paper').querySelector('button');print.disabled=true
  if(mode==='report'){
