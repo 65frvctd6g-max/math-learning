@@ -49,6 +49,10 @@ article .removeOne{display:block;margin:16px 0 0 auto}
  #paper .sheets img{width:100%;height:auto;margin:0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}
  #paper .sheets img+img{break-before:page;page-break-before:always}
 }
+#shareQuiz{background:#fee500;color:#291e12;font-weight:750;margin:0 0 6px}
+#shareGuide{margin:0 0 12px;font-size:14px;line-height:1.6}
+#fileLabel{font-weight:650;display:block;margin-bottom:8px}
+@media print{#sharePanel{display:none!important}}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -69,7 +73,7 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <label>자동 출제 문항 수<input id="count" type="number" min="1" required value="5"></label><small>확인 완료된 문제만 출제합니다. 직접 선택하면 체크한 문제만, 선택하지 않으면 최근 문제부터 출제합니다.</small>
 <label>시험지 배치<select id="pageSize"><option value="2">2분할 · 한 장에 2문항 (좌우)</option><option value="4">4분할 · 한 장에 4문항 (2 × 2)</option></select></label>
 <output id="pageTotal" aria-live="polite"></output>
-<button id="quiz">일일 테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><a id="pdfLink" hidden>일일 테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
+<button id="quiz">오답테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><div id="sharePanel" hidden><span id="fileLabel"></span><button id="shareQuiz" type="button">카카오톡으로 PDF 공유</button><small id="shareGuide" role="status"></small></div><a id="pdfLink" hidden>오답테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
 const $=id=>document.getElementById(id);let profile;const bucket=db.storage.from('wrong-answer-images');function msg(s,ok=false){$('msg').textContent=s||'';$('msg').classList.toggle('ok',ok)}function check(r){if(r.error)throw r.error;return r.data}function text(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
@@ -781,7 +785,7 @@ function drawSheet(c,items,start,k,total,who,caption){
  function rule(x,y,x2,y2,width=2,color='#aeb7c1'){
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke()
  }
- write('일일 테스트',115,170,64,530,true)
+ write('오답테스트',115,170,64,530,true)
  write('이름',1315,166,32,100,true)
  write(who||'',1420,166,39,550,true)
  rule(1410,187,1985,187)
@@ -825,11 +829,47 @@ function drawSheet(c,items,start,k,total,who,caption){
   rule(x+w-393,y+h-49,x+w-34,y+h-49,k===2?3:2,'#66717d')
  }
  rule(115,2806,1985,2806,3,'#586575')
- write('일일 테스트',115,2864,29,500,true)
+ write('오답테스트',115,2864,29,500,true)
  write((1+start/k)+' / '+Math.ceil(total/k),1790,2864,30,195,true)
+}
+let quizFile=null
+function quizName(student,date=new Date()){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'2-digit',month:'2-digit',day:'2-digit'}).formatToParts(date)
+ const stamp=['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('')
+ const name=String(student||'').normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]/g,'').trim().slice(0,50)||'공통'
+ return name+'_'+stamp+'_오답테스트.pdf'
+}
+const fallback='PDF 저장 후 파일 앱에서 공유 → 카카오톡 → 나와의 채팅을 선택해 주세요.'
+const guide='공유창에서 카카오톡 → 나와의 채팅을 선택해 주세요.'
+function canShareQuiz(file){
+ try{return !!file&&typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare({files:[file]}))}catch{return false}
+}
+$('shareQuiz').onclick=async()=>{
+ const file=quizFile
+ if(profile?.role!=='teacher'||!file||$('paper').hidden)return
+ if(!canShareQuiz(file)){$('shareGuide').textContent=fallback;return}
+ $('shareQuiz').disabled=true
+ try{
+  await navigator.share({files:[file]})
+  if(file===quizFile)$('shareGuide').textContent='나와의 채팅에서 PDF가 도착했는지 확인해 주세요.'
+ }catch(err){
+  if(file===quizFile)$('shareGuide').textContent=err.name==='AbortError'?guide:fallback
+ }finally{if(file===quizFile)$('shareQuiz').disabled=false}
+}
+function prepareShare(pdf,name){
+ const link=$('pdfLink'),url=URL.createObjectURL(pdf)
+ printUrls.push(url)
+ link.href=url;link.download=name;link.hidden=false
+ quizFile=typeof File==='function'?new File([pdf],name,{type:'application/pdf'}):null
+ $('fileLabel').textContent=name
+ $('sharePanel').hidden=false
+ $('shareQuiz').disabled=false
+ $('shareQuiz').hidden=!canShareQuiz(quizFile)
+ $('shareGuide').textContent=$('shareQuiz').hidden?fallback:guide
 }
 let printUrls=[]
 function clearSheets(){
+ quizFile=null;$('sharePanel').hidden=true;$('fileLabel').textContent=''
  for(const url of printUrls)URL.revokeObjectURL(url)
  printUrls=[]
  $('pdfLink').hidden=true
@@ -868,13 +908,13 @@ async function createSheets(rows,who,epoch,print){
    const jpg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error()),'image/jpeg',.94))
    if(epoch!==version)return
    pages.push(jpg)
-   const preview=new Image();preview.alt='일일 테스트 '+pages.length+'쪽'
+   const preview=new Image();preview.alt='오답테스트 '+pages.length+'쪽'
    const url=URL.createObjectURL(jpg);printUrls.push(url)
    preview.src=url;out.append(preview);await preview.decode()
   }
   if(epoch!==version)return
-  const link=$('pdfLink'),url=URL.createObjectURL(makePdf(pages));printUrls.push(url)
-  link.href=url;link.download='일일테스트_'+k+'분할_'+rows.length+'문항.pdf';link.hidden=false
+  const student=who||(rows.every(r=>r.student_id===rows[0].student_id)?rows[0].name:'공통')
+  prepareShare(makePdf(pages),quizName(student))
   progress.textContent='A4 · '+k+'분할 · '+rows.length+'문항 · '+pages.length+'장'
   print.disabled=false
  }catch{
@@ -893,7 +933,7 @@ function syncQuiz(){
  pageCount()
  $('quiz').disabled=!pool.length
  $('quizSummary').textContent=pool.length?'출제 가능 '+pool.length+'문항 · 직접 선택 '+n+'문항':'현재 목록에 확인 완료된 문제가 없습니다.'
- $('quiz').textContent=n?'선택한 '+n+'문항으로 일일 테스트 만들기':'일일 테스트 만들기'
+ $('quiz').textContent=n?'선택한 '+n+'문항으로 오답테스트 만들기':'오답테스트 만들기'
 }
 function showStats(){
  const teacher=profile.role==='teacher'
