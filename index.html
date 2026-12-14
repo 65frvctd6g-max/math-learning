@@ -160,7 +160,7 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <small>2022 개정 · 교재마다 단원 순서가 다를 수 있어요.</small>
 <label>출처<select id="source"><option>수업</option><option>숙제</option><option>재시험</option></select></label>
 <label>교재명<select id="book" required></select></label>
-<label>필요한 개념<input id="concept" required placeholder="예) 두 점으로 기울기 구하기"></label><label for="problem">페이지 / 문제 번호</label><input id="problem" required><label>문제 사진</label><small>시험지에 그대로 들어가요. 이름과 풀이를 빼고 문제만 찍어 주세요.</small><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required><label>풀이 과정 사진<input type="file" id="solution" accept="image/*" required></label><small>사진 한 장당 최대 5MB</small><label>틀린 이유</label><select id="reason"><option>개념 이해 부족</option><option>계산 실수</option><option>문제 해석 오류</option><option>풀이 과정 오류</option><option>기타</option></select><label>나의 풀이 / 질문</label><textarea id="memo"></textarea><button>제출하기</button></form></details></section><section id="records" hidden><h2 id="recordTitle">오답노트</h2><select id="filter" hidden aria-label="학생별 오답 조회"></select><select id="group" hidden aria-label="반"></select><details id="noteSearch"><summary id="searchTitle">검색</summary><select id="topic" aria-label="단원"></select>
+<label>필요한 개념<input id="concept" required placeholder="예) 두 점으로 기울기 구하기"></label><label for="problem">페이지 / 문제 번호</label><input id="problem" required><label>문제 사진</label><small>시험지에 그대로 들어가요. 이름과 풀이를 빼고 문제만 찍어 주세요.</small><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required><label>풀이 과정 사진<input type="file" id="solution" accept="image/*" required></label><small>사진 한 장당 최대 5MB</small><label>틀린 이유</label><select id="reason"><option>개념 이해 부족</option><option>계산 실수</option><option>문제 해석 오류</option><option>풀이 과정 오류</option><option>기타</option></select><label>나의 풀이 / 질문</label><textarea id="memo"></textarea><button>제출하기</button></form></details></section><section id="records" hidden><h2 id="recordTitle">오답노트</h2><details id="noteSearch"><summary id="searchTitle">검색</summary><select id="filter" hidden aria-label="학생별 오답 조회"></select><select id="group" hidden aria-label="반"></select><select id="topic" aria-label="단원"></select>
 <select id="bookFilter" aria-label="교재별 오답 조회"></select>
 <select id="origin" aria-label="출처"><option value="">모든 출처</option><option>수업</option><option>숙제</option><option>재시험</option><option>미분류</option></select>
 <nav><label>시작일<input type="date" id="start"></label><label>종료일<input type="date" id="end"></label></nav></details>
@@ -1572,8 +1572,7 @@ $('loginForm').onsubmit=async e=>{
   const user=check(await db.from('profiles').select('*').eq('id',data.user.id).single())
   if(!['teacher','student'].includes(user?.role))throw Error()
   profile=user
-  $('noteSearch').open=user.role==='teacher'
-  $('searchTitle').hidden=user.role==='teacher'
+  $('noteSearch').open=false
   const teacher=profile.role==='teacher';$('login').hidden=true;$('home').hidden=false;$('records').hidden=false;$('submit').hidden=teacher;$('manage').hidden=!teacher;$('filter').hidden=!teacher;$('welcome').textContent=teacher?'선생님 관리자':profile.name+'님';$('recordTitle').textContent=teacher?'전체 학생 오답':'내 오답노트';
   await load()
  }catch(err){
