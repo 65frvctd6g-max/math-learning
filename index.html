@@ -524,7 +524,7 @@ function decode(r){
  let d={}
  try{if(r.student_memo?.startsWith('math-v2:'))d=JSON.parse(r.student_memo.slice(8))}catch{}
  const n=names.find(n=>n.id===r.student_id)
- return {...r,book:books.includes(d?.book)?d.book:'교재 미지정',revisionOf:d?.revisionOf,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:d?.memo??r.student_memo}
+ return {...r,book:books.includes(d?.book)?d.book:'교재 미지정',revisionOf:d?.revisionOf,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:r.student_memo?.startsWith('math-v2:')?(d?.memo??''):r.student_memo}
 }
 let deleting=false
 function deletionTools(kind,rows,parent){
@@ -723,7 +723,9 @@ function updateReply(info,r){
  if(previous&&imageObserver)imageObserver.unobserve(previous)
  info.replaceChildren()
  const returned=r.status==='rejected'
- const comment=r.teacher_feedback||(returned?'풀이와 답을 확인하고 다시 작성해 주세요.':r.has_feedback_photo?undefined:'아직 피드백이 없습니다.')
+ const comment=r.teacher_feedback?.trim()||undefined
+ info.hidden=!comment&&!r.has_feedback_photo
+ if(info.hidden)return
  const block=field(info,returned?'선생님 피드백 · 반려 사유':'선생님 피드백',comment)
  block.className+=' teacherReply'+(returned?' returned':'')
  if(r.has_feedback_photo){
@@ -740,7 +742,7 @@ function cardBody(a,r){
  const pair=text('div','',a);pair.className='entryPair'
  field(pair,'필요한 개념',r.concept||'미작성')
  field(pair,'틀린 이유',r.error_reason||'미작성')
- field(a,'나의 풀이/질문',r.memo||'작성한 내용이 없습니다.')
+ if(r.memo?.trim())field(a,'나의 풀이/질문',r.memo.trim())
  const info=text('div','',a);updateReply(info,r)
  return info
 }
@@ -958,10 +960,12 @@ function drawNotes(c,items,start,total){
    blocks.push({height:22,paint:y=>line(x,y+19,w)})
    label('필요한 개념');paragraph(r.concept||'미작성')
    label('틀린 이유');paragraph(r.error_reason||'미작성')
-   label('나의 풀이/질문');paragraph(r.memo||'작성한 내용이 없습니다.')
-   label(state==='rejected'?'선생님 피드백 · 반려 사유':'선생님 피드백')
-   if(r.teacher_feedback||!feedback)paragraph(r.teacher_feedback||(state==='rejected'?'풀이와 답을 확인하고 다시 작성해 주세요.':'아직 피드백이 없습니다.'))
-   if(feedback)picture(feedback)
+   if(r.memo?.trim()){label('나의 풀이/질문');paragraph(r.memo.trim())}
+   if(r.teacher_feedback?.trim()||feedback){
+    label(state==='rejected'?'선생님 피드백 · 반려 사유':'선생님 피드백')
+    if(r.teacher_feedback?.trim())paragraph(r.teacher_feedback.trim())
+    if(feedback)picture(feedback)
+   }
    return blocks
   }
   let blocks,photos,room
