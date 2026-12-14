@@ -59,6 +59,29 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 #shareGuide{margin:0 0 12px;font-size:14px;line-height:1.6}
 #fileLabel{font-weight:650;display:block;margin-bottom:8px}
 @media print{#sharePanel{display:none!important}}
+
+#list article{margin:18px 0;padding:clamp(13px,3vw,21px);box-shadow:0 3px 10px #20386408}
+.noteHead label{font-size:18px;gap:7px;flex-wrap:wrap}
+.noteHead time{font-weight:400;color:#5b687d;font-size:14px}
+.noteUnit{margin:9px 0 4px;line-height:1.5;font-weight:700;color:#203e78;word-break:keep-all}
+.noteSource{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;color:#485970;font-size:14px;padding-bottom:13px;border-bottom:1px solid #dce4ed}
+.noteSource span+span{border-left:1px solid #cbd5e1;padding-left:9px}
+.noteSource span:last-child{font-weight:650}
+.entryBlock{margin:16px 0}
+.entryBlock h4{margin:0 0 5px;font-size:14px;color:#49607c;font-weight:700}
+.entryBlock p{white-space:pre-wrap;margin:0;line-height:1.65}
+.noteImage{min-height:44px;display:grid;place-items:center;background:#f7f9fc;border-radius:10px;overflow:hidden}
+#list .noteImage img,#list .feedbackView img{max-height:none;max-width:100%;height:auto;margin:0 auto}
+.noteImage img{width:100%}
+.entryPair{padding:1px 0;border-block:1px solid #e3e9f2}
+.entryPair .entryBlock{margin:11px 0}
+.teacherReply{padding:12px 14px;background:#eff5ff;border-radius:10px}
+.teacherReply h4{color:#2451a4}
+.teacherReply.returned{background:#fff1f1}
+.teacherReply.returned h4{color:#a21b33}
+.teacherReply .feedbackView{padding:0;background:none;margin:8px 0 0}
+#list .feedbackEdit{margin-top:12px;border-top:1px solid #e1e7f0}
+#list .feedbackEdit summary{color:#30539d}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -666,17 +689,60 @@ async function showFeedbackPhoto(host,r){
   return true
  }catch{host.textContent='피드백 사진을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.';return false}
 }
-function feedbackViewer(info,r){
- if(!r.has_feedback_photo)return
- const panel=text('details','',info);panel.className='feedbackView'
- text('summary','선생님 피드백 사진 보기',panel)
- const host=text('div','',panel)
- let loaded=false
- panel.ontoggle=async()=>{
-  if(!panel.open||loaded)return
-  loaded=true;host.textContent='사진을 불러오는 중…'
-  loaded=await showFeedbackPhoto(host,r)
+const imageTasks=new WeakMap()
+const imageObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ for(const {target,isIntersecting} of entries){
+  if(!isIntersecting)continue
+  imageObserver.unobserve(target)
+  imageTasks.get(target)?.()
+  imageTasks.delete(target)
  }
+},{rootMargin:'450px 0px'}):null
+function whenNear(host,task){
+ if(!imageObserver)return task()
+ imageTasks.set(host,task)
+ imageObserver.observe(host)
+}
+function field(host,label,value){
+ const block=text('div','',host);block.className='entryBlock'
+ text('h4',label,block)
+ if(value!==undefined)text('p',value||'미작성',block)
+ return block
+}
+function noteImage(a,label,path){
+ const host=text('div','',field(a,label));host.className='noteImage'
+ if(!path){text('small','등록된 사진이 없습니다.',host);return}
+ text('small','사진을 불러오는 중…',host)
+ whenNear(host,()=>{
+  host.replaceChildren()
+  return photo(host,path,label+' 사진')
+ })
+}
+function updateReply(info,r){
+ const previous=info.querySelector('.feedbackView')
+ if(previous&&imageObserver)imageObserver.unobserve(previous)
+ info.replaceChildren()
+ const returned=r.status==='rejected'
+ const comment=r.teacher_feedback||(returned?'풀이와 답을 확인하고 다시 작성해 주세요.':r.has_feedback_photo?undefined:'아직 피드백이 없습니다.')
+ const block=field(info,returned?'선생님 피드백 · 반려 사유':'선생님 피드백',comment)
+ block.className+=' teacherReply'+(returned?' returned':'')
+ if(r.has_feedback_photo){
+  const host=text('div','사진을 불러오는 중…',block);host.className='feedbackView'
+  whenNear(host,()=>showFeedbackPhoto(host,r))
+ }
+}
+function cardBody(a,r){
+ text('div',r.unit||'단원 미지정',a).className='noteUnit'
+ const source=text('div','',a);source.className='noteSource'
+ for(const part of [r.book,r.problem_title||'번호 미지정',r.source])text('span',part,source)
+ noteImage(a,'문제',r.image_path)
+ noteImage(a,'풀이/답',r.solution)
+ const pair=text('div','',a);pair.className='entryPair'
+ field(pair,'필요한 개념',r.concept||'미작성')
+ field(pair,'틀린 이유',r.error_reason||'미작성')
+ field(a,'나의 풀이/질문',r.memo||'작성한 내용이 없습니다.')
+ const info=text('div','',a);updateReply(info,r)
+ return info
 }
 function attachment(a,r){
  const panel=text('div','',a);panel.className='attachment'
@@ -990,9 +1056,11 @@ async function stillReviewed(rows){
  return true
 }
 function review(a,r,badge,info){
- const f=text('textarea','',a);f.placeholder='피드백 또는 반려 사유 (선택)';f.value=r.teacher_feedback||''
- const image=attachment(a,r)
- const keep=text('button','피드백만 저장',a);keep.className='saveFeedback'
+ const edit=text('details','',a);edit.className='feedbackEdit'
+ text('summary','피드백 작성 · 사진 첨부',edit)
+ const f=text('textarea','',edit);f.placeholder='피드백 또는 반려 사유 (선택)';f.value=r.teacher_feedback||''
+ const image=attachment(edit,r)
+ const keep=text('button','피드백만 저장',edit);keep.className='saveFeedback'
  const actions=text('div','',a);actions.className='reviewActions'
  const approve=text('button','확인 완료',actions),reject=text('button','반려',actions)
  approve.className='reviewed';reject.className='reject'
@@ -1007,7 +1075,7 @@ function review(a,r,badge,info){
    const saved=check(await db.from('wrong_answers').update({status,teacher_feedback:f.value.trim(),...patch}).eq('id',r.id).eq('status',r.status).select('id,status,teacher_feedback,has_feedback_photo').maybeSingle())
    if(!saved)throw Error('오답 상태가 변경되었습니다. 새로고침해 주세요.')
    Object.assign(r,saved);image.reset()
-   showStatus(badge,r);showStats();info.replaceChildren();detail(info,r);feedbackViewer(info,r)
+   showStatus(badge,r);showStats();updateReply(info,r)
    $('paper').hidden=true;version++
    msg(r.problem_title+' · '+(only?'피드백':states[status])+' 저장 완료',true)
   }catch(e){msg(e.message)}
@@ -1054,6 +1122,7 @@ function rewrite(a,r){
  }
 }
 function render(){
+ imageObserver?.disconnect()
  version++;$('paper').hidden=true
  visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&(!val('bookFilter')||val('bookFilter')===r.book)&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
  const revised=new Set(all.filter(x=>x.revisionOf).map(x=>x.student_id+'/'+x.revisionOf))
@@ -1063,15 +1132,15 @@ function render(){
  text('p','조건에 맞는 오답이 없습니다.',list).id='emptyStatus'
  for(const r of visible){
  const a=text('article','',list),head=text('div','',a);head.className='noteHead'
- const label=text('label',(r.revisionOf?'재제출 · ':'')+r.problem_title,head)
+ const label=text('label',r.name,head)
+ text('time',r.day,label)
+ if(r.revisionOf)text('small','재제출',label)
  const badge=text('span','',head);showStatus(badge,r)
  if(profile.role==='teacher'){
   const box=document.createElement('input');box.type='checkbox';label.prepend(box);r.box=box
   r.card=a;box.onchange=syncQuiz
  }else delete r.box
- const info=text('div','',a);detail(info,r);feedbackViewer(info,r)
- const wrap=text('details','',a);text('summary','사진 보기',wrap)
- wrap.ontoggle=()=>{if(wrap.open&&!wrap.dataset.loaded){wrap.dataset.loaded=1;text('small','문제',wrap);const p=text('div','',wrap);photo(p,r.image_path,'문제 사진');if(r.solution){text('small','풀이 과정',wrap);photo(wrap,r.solution,'풀이 사진')}}}
+ const info=cardBody(a,r)
  if(profile.role==='teacher'){
  review(a,r,badge,info)
  addDelete(r,a)
