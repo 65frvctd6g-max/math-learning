@@ -761,7 +761,7 @@ function showRoster(groups,host,addDelete){
  for(const [label,members] of groups){
   const section=text('details','',host)
   section.className='classRoster'
-  section.open=true
+  section.open=false
   const title=text('summary',label||'학년 / 반 미지정',section)
   text('small',members.length+'명',title)
   for(const n of members){
