@@ -122,6 +122,20 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 .editPanel small[role=status]{font-weight:650;color:#243f72;margin:8px 0}
 
 @media screen {
+ #list .rewritePanel{margin-top:20px}
+ #list .rewritePanel>summary{
+  display:flex;align-items:center;justify-content:center;gap:9px;list-style:none;
+  width:100%;min-height:56px;padding:14px 10px;border-radius:14px;
+  background:linear-gradient(110deg,#2451cf,#4246c4);color:white;box-shadow:0 4px 10px #234bc22e;
+  font-size:clamp(16px,4.6vw,18px);font-weight:750;letter-spacing:-.45px;line-height:1.4;word-break:keep-all}
+ #list .rewritePanel>summary::-webkit-details-marker{display:none}
+ #list .rewritePanel>summary::before{content:"";flex:0 0 21px;height:21px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14%205l5%205M3%2021l5-1L21%207a2%202%200%200%200%200-3l-1-1a2%202%200%200%200-3%200L4%2016zM13%2021h8%22/%3E%3C/svg%3E") center/contain no-repeat}
+ #list .rewritePanel>summary::after{content:"";flex:0 0 8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 2px 0 4px}
+ #list .rewritePanel[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+ #list .rewritePanel>summary:focus-visible{outline:3px solid #132e70;outline-offset:3px}
+ #list .rewritePanel>summary:active{background:#213fa7}
+ #list .rewritePanel>small{margin:14px 0;padding:12px;border-radius:10px;background:#eff4ff;color:#233e79;font-size:14px}
+
  textarea[placeholder="선택"]::placeholder{color:#727c8c;opacity:1}
  #createTitle,#searchTitle{display:flex;align-items:center;gap:9px;list-style:none;padding:12px 14px;border-radius:12px;background:#f1f5fb;color:#263f72}
  #createTitle::-webkit-details-marker,#searchTitle::-webkit-details-marker{display:none}
@@ -1493,6 +1507,7 @@ function review(a,r,badge,info){
 }
 function rewrite(a,r){
  const panel=text('details','',a)
+ panel.className='rewritePanel'
  text('summary','오답 다시 작성하기',panel)
  text('small','고친 풀이 사진을 올려 주세요. 문제 사진은 그대로 쓸 수 있어요. 재제출하면 이전 반려본과 피드백은 삭제됩니다.',panel)
  const form=text('form','',panel)
