@@ -67,7 +67,7 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <nav><button id="pickReviewed">확인 완료 전체 선택</button><button id="clearQuiz">선택 해제</button></nav>
 <output id="quizSummary" aria-live="polite"></output>
 <label>자동 출제 문항 수<input id="count" type="number" min="1" required value="5"></label><small>확인 완료된 문제만 출제합니다. 직접 선택하면 체크한 문제만, 선택하지 않으면 최근 문제부터 출제합니다.</small>
-<label>시험지 배치<select id="pageSize"><option value="2">2분할 · 한 장에 2문항 (위아래)</option><option value="4">4분할 · 한 장에 4문항 (2 × 2)</option></select></label>
+<label>시험지 배치<select id="pageSize"><option value="2">2분할 · 한 장에 2문항 (좌우)</option><option value="4">4분할 · 한 장에 4문항 (2 × 2)</option></select></label>
 <output id="pageTotal" aria-live="polite"></output>
 <button id="quiz">일일 테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><a id="pdfLink" hidden>일일 테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -762,7 +762,7 @@ function makePdf(pages){
  return new Blob(chunks,{type:'application/pdf'})
 }
 function drawSheet(c,items,start,k,total,who,caption){
- const cols=k/2,w=1870/cols,h=1260
+ const cols=2,w=1870/cols,h=k===2?2520:1260
  c.fillStyle='white';c.fillRect(0,0,2100,2970)
  function write(value,x,y,px,max,bold=false,color='#172437'){
   c.font=(bold?'700 ':'400 ')+px+'px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans CJK JP", sans-serif'
@@ -785,8 +785,8 @@ function drawSheet(c,items,start,k,total,who,caption){
  write(caption,118,242,32,1500,false,'#465565')
  write('총 '+total+'문항',1730,242,32,250,true)
  rule(115,286,1985,286,5,'#26384a')
- rule(115,1546,1985,1546)
- if(cols===2)rule(1050,286,1050,2806)
+ if(k===4)rule(115,1546,1985,1546)
+ rule(1050,286,1050,2806,k===2?3:2,k===2?'#89939f':'#aeb7c1')
  for(const [i,item] of items.entries()){
   const x=115+(i%cols)*w,y=286+Math.floor(i/cols)*h
   write(String(start+i+1).padStart(2,'0'),x+24,y+75,47,125,true)
@@ -796,7 +796,7 @@ function drawSheet(c,items,start,k,total,who,caption){
   const iw=im.naturalWidth*scale,ih=im.naturalHeight*scale
   c.drawImage(im,x+34,y+108,iw,ih)
   write('답',x+w-455,y+h-57,32,70,true)
-  rule(x+w-393,y+h-49,x+w-34,y+h-49,2,'#66717d')
+  rule(x+w-393,y+h-49,x+w-34,y+h-49,k===2?3:2,'#66717d')
  }
  rule(115,2806,1985,2806,3,'#586575')
  write('일일 테스트',115,2864,29,500,true)
