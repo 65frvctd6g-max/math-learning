@@ -120,6 +120,33 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 .editPanel summary{color:#21468a}
 .editPanel .editCancel{background:#e5eaf3;color:#324460}
 .editPanel small[role=status]{font-weight:650;color:#243f72;margin:8px 0}
+
+@media screen {
+ main:has(> #manage:not([hidden])){padding:16px}
+ main:has(> #manage:not([hidden]))>h1{margin:4px 2px 18px;font-size:19px;letter-spacing:-.55px}
+ #home:has(+ #manage:not([hidden])),#manage,#manage:not([hidden])~#records{
+  padding:18px;border:1px solid #dfe6f1;border-radius:20px;box-shadow:0 4px 14px #23396a08}
+ #home:has(+ #manage:not([hidden])){
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c6ebff%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20stroke-width%3D%22.55%22%20opacity%3D%22.18%22%3E%3Cpath%20d%3D%22M0%2018H24M0%2012H24M0%206H24M6%200V24M12%200V24M18%200V24%22/%3E%3C/g%3E%3Cpath%20stroke-width%3D%22.45%22%20d%3D%22M1%2023Q12%20-14%2023%2023%22%20opacity%3D%22.6%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%224.5%22%20r%3D%22.6%22%20fill%3D%22white%22%20stroke%3D%22none%22/%3E%3C/svg%3E") no-repeat right -8px top -5px/135px 135px,linear-gradient(115deg,#172f68,#335bba);
+  color:white;border:0;box-shadow:0 6px 16px #1b39801c}
+ #home:has(+ #manage:not([hidden])) nav{gap:10px}
+ #home:has(+ #manage:not([hidden])) button{background:#ffffff21;color:white;border:1px solid #ffffff42;font-size:15px;margin:0;padding:9px}
+ #home:has(+ #manage:not([hidden])) button:active{background:#ffffff38}
+ #home:has(+ #manage:not([hidden])) #welcome,#manage>details>summary,#manage:not([hidden])~#records>#recordTitle{
+  display:flex;align-items:center;gap:11px;margin:0;font-size:clamp(17px,5.2vw,21px);font-weight:750;letter-spacing:-.65px;line-height:1.35;word-break:keep-all}
+ #home:has(+ #manage:not([hidden])) #welcome{margin-bottom:17px;font-size:23px}
+ #home:has(+ #manage:not([hidden])) #welcome::before,#manage>details>summary::before,#manage:not([hidden])~#records>#recordTitle::before{
+  content:"";flex:0 0 38px;height:38px;border-radius:12px;background:var(--tile) var(--symbol) center/23px no-repeat}
+ #welcome{--tile:#ffffff25;--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%209l10-5%2010%205-10%205zM6%2011v5q6%205%2012%200v-5M22%209v7%22/%3E%3C/svg%3E")}
+ #manage{padding-block:0}
+ #manage>details>summary{--tile:#edf1ff;--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%233459cf%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%229%22%20cy%3D%228%22%20r%3D%223.4%22/%3E%3Cpath%20d%3D%22M2.5%2020v-1a6.5%205%200%200%201%2013%200v1M15.5%205a3.3%203.3%200%200%201%200%206.4M17.5%2014.5q4%201%204%205%22/%3E%3C/svg%3E");padding:16px 0;list-style:none}
+ #manage>details>summary::-webkit-details-marker{display:none}
+ #manage>details>summary::after{content:"";width:8px;height:8px;flex:none;border:solid #586986;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 5px 0 auto}
+ #manage>details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+ #manage>details[open]{padding-bottom:16px}
+ #manage>details[open]>summary,#manage:not([hidden])~#records>#recordTitle{border-bottom:1px solid #e6ebf3;margin-bottom:13px}
+ #manage:not([hidden])~#records>#recordTitle{--tile:#def6f1;--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2308796f%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%225%22%20y%3D%223%22%20width%3D%2215%22%20height%3D%2218%22%20rx%3D%222%22/%3E%3Cpath%20d%3D%22M3%208h4M3%2012h4M3%2016h4M10%2012l2%202%204-5%22/%3E%3C/svg%3E");padding-bottom:15px}
+}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm" novalidate><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
