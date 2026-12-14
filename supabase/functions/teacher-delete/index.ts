@@ -26,13 +26,23 @@ async function handle(req){
   const teacher=data(await admin.from('profiles').select('role').eq('id',actor).maybeSingle())
   if(teacher?.role!=='teacher')return reply(403,{error:'선생님만 삭제할 수 있습니다.'})
   const body=await req.json().catch(()=>null)
-  if(body?.kind==='ready')return reply(200,{success:true})
+  // Contradictory predicates guarantee zero matching rows. Check access before touching storage.
+  async function checkAccess(table){
+   data(await admin.from(table).delete().eq('id',actor).neq('id',actor).select('id'))
+  }
+  if(body?.kind==='ready'){
+   await checkAccess('wrong_answers')
+   await checkAccess('profiles')
+   return reply(200,{success:true})
+  }
   const {kind,student,id}=body||{}
   if(!['answer','account'].includes(kind)||typeof student!=='string'||!uuid.test(student)||student===actor)
    return reply(400,{error:'잘못된 대상입니다.'})
   const scoped=createClient(url,Deno.env.get('SUPABASE_ANON_KEY'),{global:{headers:{Authorization:'Bearer '+token}},auth:{persistSession:false,autoRefreshToken:false}})
   const target=data(await scoped.from('profiles').select('id,role').eq('id',student).eq('role','student').maybeSingle())
   if(target?.role!=='student')return reply(403,{error:'학생 명단을 새로고침해 주세요.'})
+  await checkAccess('wrong_answers')
+  if(kind==='account')await checkAccess('profiles')
   const bucket=admin.storage.from('wrong-answer-images')
   if(kind==='answer'){
    if(!/^(?:[0-9]{1,20}|[a-f0-9-]{36})$/i.test(String(id))||!['string','number'].includes(typeof id))
@@ -79,7 +89,9 @@ async function handle(req){
   return reply(200,{success:true})
  }catch(e){
   console.error('teacher-delete',e?.code||e?.name)
+  if(e?.code==='42501')return reply(500,{error:'삭제 서버의 데이터베이스 권한을 확인해 주세요. 다시 삭제하지 마세요.'})
   return reply(500,{error:'삭제 처리가 완료되지 않았습니다. 사진과 목록을 다시 확인해 주세요.'})
  }
 }
 Deno.serve(handle)
+
