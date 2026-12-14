@@ -1508,7 +1508,8 @@ function review(a,r,badge,info){
 function rewrite(a,r){
  const panel=text('details','',a)
  panel.className='rewritePanel'
- text('summary','오답 다시 작성하기',panel)
+ const toggle=text('summary','오답 다시 작성하기',panel)
+ toggle.setAttribute('aria-label',['오답 다시 작성하기',r.unit,r.problem_title].filter(Boolean).join(' · '))
  text('small','고친 풀이 사진을 올려 주세요. 문제 사진은 그대로 쓸 수 있어요. 재제출하면 이전 반려본과 피드백은 삭제됩니다.',panel)
  const form=text('form','',panel)
  const bookChoice=$('book').cloneNode(true);bookChoice.removeAttribute('id');bookChoice.value=books.includes(r.book)?r.book:''
