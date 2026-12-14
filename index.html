@@ -771,7 +771,12 @@ function makePdf(pages){
  add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n')
  return new Blob(chunks,{type:'application/pdf'})
 }
-function drawSheet(c,items,start,k,total,who,caption){
+function quizTitle(date){
+ const parts=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'2-digit',month:'numeric',day:'numeric',weekday:'short'}).formatToParts(date)
+ const part=type=>parts.find(p=>p.type===type).value
+ return part('year')+'년 '+part('month')+'월 '+part('day')+'일 ('+part('weekday')+') 오답테스트'
+}
+function drawSheet(c,items,start,k,total,who,caption,title){
  const cols=2,w=1870/cols,h=k===2?2520:1260
  c.fillStyle='white';c.fillRect(0,0,2100,2970)
  function font(px,bold){
@@ -791,7 +796,7 @@ function drawSheet(c,items,start,k,total,who,caption){
  function rule(x,y,x2,y2,width=2,color='#aeb7c1'){
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke()
  }
- write('오답테스트',115,170,64,530,true)
+ write(title,115,170,60,1140,true)
  write('이름',1315,166,32,100,true)
  write(who||'',1420,166,39,550,true)
  rule(1410,187,1985,187)
@@ -896,6 +901,7 @@ async function quizImage(row){
  }finally{URL.revokeObjectURL(url)}
 }
 async function createSheets(rows,who,epoch,print){
+ const createdAt=new Date(),title=quizTitle(createdAt)
  const k=perPage(),pages=[],out=$('output')
  const caption=[val('group'),val('bookFilter'),val('topic'),val('origin'),[val('start'),val('end')].filter(Boolean).join(' ~ ')].filter(Boolean).join(' · ')||'오답 복습'
  out.className='sheets'
@@ -914,7 +920,7 @@ async function createSheets(rows,who,epoch,print){
    }
    if(epoch!==version)return
    problem=''
-   drawSheet(canvas.getContext('2d'),items,i,k,rows.length,who,caption)
+   drawSheet(canvas.getContext('2d'),items,i,k,rows.length,who,caption,title)
    const jpg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error()),'image/jpeg',.94))
    if(epoch!==version)return
    pages.push(jpg)
@@ -924,7 +930,7 @@ async function createSheets(rows,who,epoch,print){
   }
   if(epoch!==version)return
   const student=who||(rows.every(r=>r.student_id===rows[0].student_id)?rows[0].name:'공통')
-  prepareShare(makePdf(pages),quizName(student))
+  prepareShare(makePdf(pages),quizName(student,createdAt))
   progress.textContent='A4 · '+k+'분할 · '+rows.length+'문항 · '+pages.length+'장'
   print.disabled=false
  }catch{
