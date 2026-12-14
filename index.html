@@ -102,6 +102,14 @@ article .removeOne{display:block;margin:16px 0 0 auto}
  .reportChart h3{font-size:13pt}
  .reportChart.cause{break-inside:avoid}
 }
+
+.studentRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:9px 0}
+.studentRow span{flex:1;min-width:80px}
+.studentRow .editStudent{background:#e7efff;color:#244798;width:auto;padding:10px 14px;font-size:14px}
+.editPanel{padding:12px;background:#f4f7fd;border:1px solid #d9e4f4;border-radius:12px}
+.editPanel summary{color:#21468a}
+.editPanel .editCancel{background:#e5eaf3;color:#324460}
+.editPanel small[role=status]{font-weight:650;color:#243f72;margin:8px 0}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm" novalidate><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -625,6 +633,101 @@ function deletionTools(kind,rows,parent){
  }
 }
 
+async function studentRequest(student,action,fields={}){
+ if(profile?.role!=='teacher')throw Error('선생님만 수정할 수 있습니다.')
+ const res=await db.functions.invoke('edit-student',{body:{student,action,...fields}})
+ if(res.error||!res.data?.success){
+  let detail
+  try{detail=await res.error.context.json()}catch{}
+  throw Error(detail?.error||'학생 계정 서버에 연결할 수 없습니다. 다시 로그인해 주세요.')
+ }
+ return res.data
+}
+function editStudent(n,row,host){
+ const open=text('button','수정',row);open.className='editStudent';open.type='button'
+ open.setAttribute('aria-label',n.name+' 계정 수정')
+ const panel=text('div','',host);panel.hidden=true;panel.className='editPanel'
+ const del=()=>row.querySelector('.removeOne')
+ let busy=false
+ function close(){
+  if(busy)return
+  panel.replaceChildren();panel.hidden=true;open.textContent='수정';open.setAttribute('aria-expanded','false')
+  del().disabled=!canDelete
+ }
+ open.onclick=()=>{
+  if(profile?.role!=='teacher'||deleting)return
+  if(!panel.hidden)return close()
+  panel.hidden=false;open.textContent='닫기';open.setAttribute('aria-expanded','true');del().disabled=true
+  function field(form,title,value,max,type='text'){
+   const input=text('input','',text('label',title,form))
+   input.type=type;input.value=value||'';input.required=type!=='password';input.maxLength=max
+   input.autocomplete=type==='password'?'new-password':'off'
+   return input
+  }
+  const personal=text('form','',panel)
+  const name=field(personal,'학생 이름',n.name,50),grade=field(personal,'학년 / 반',n.grade,30)
+  const save=text('button','이름·학년/반 저장',personal)
+  const login=text('details','',panel)
+  text('summary','아이디 확인 및 로그인 정보 변경',login)
+  const state=text('small','',login)
+  const form=text('form','',login);form.hidden=true
+  const username=field(form,'학생 아이디','',30);username.pattern='[a-z0-9_]{4,30}';username.autocapitalize='none'
+  text('small','영문 소문자, 숫자, 밑줄 4~30자',form)
+  const pw=field(form,'새 비밀번호 (선택)','',72,'password')
+  pw.minLength=10
+  text('small','비워 두면 기존 비밀번호를 유지합니다. 변경 시 10자 이상, 72바이트 이내로 입력하세요.',form)
+  const repeat=field(form,'새 비밀번호 확인','',72,'password')
+  const change=text('button','로그인 정보 저장',form)
+  const status=text('small','',panel);status.setAttribute('role','status')
+  const cancel=text('button','취소',panel);cancel.type='button';cancel.className='editCancel';cancel.onclick=close
+  let current,reading=false
+  login.ontoggle=async()=>{
+   if(!login.open){pw.value=repeat.value='';return}
+   if(current||reading)return
+   reading=true;state.textContent='아이디 확인 중…'
+   try{
+    current=(await studentRequest(n.id,'read')).username
+    username.value=current;state.textContent='';form.hidden=false
+   }catch(err){state.textContent=err.message+' 접었다 펼치면 다시 시도합니다.'}
+   finally{reading=false}
+  }
+  async function submit(action,fields){
+   if(busy||deleting||profile?.role!=='teacher')return
+   busy=true;status.textContent='저장 중…'
+   const controls=[save,change,cancel,open,name,grade,username,pw,repeat]
+   controls.forEach(el=>el.disabled=true)
+   try{
+    await studentRequest(n.id,action,fields)
+    if(action==='profile'){
+     msg(fields.name+' 학생 정보가 저장됐습니다.',true)
+     await load().catch(()=>msg('저장 완료 · 명단을 새로고침해 주세요.',true))
+    }else{
+     current=fields.username;username.value=current;pw.value=repeat.value=''
+     status.textContent='로그인 정보가 저장됐습니다. 아이디는 '+current+'입니다.'
+    }
+   }catch(err){status.textContent=err.message}
+   finally{busy=false;controls.forEach(el=>el.disabled=false)}
+  }
+  personal.onsubmit=e=>{
+   e.preventDefault()
+   const fields={name:name.value.trim(),grade:grade.value.trim(),oldName:n.name,oldGrade:n.grade}
+   if(!fields.name||!fields.grade){status.textContent='이름과 학년 / 반을 입력해 주세요.';return}
+   if(fields.name===n.name&&fields.grade===n.grade){status.textContent='변경한 내용이 없습니다.';return}
+   if(!form.hidden&&(username.value!==current||pw.value||repeat.value)){status.textContent='로그인 정보 변경을 먼저 저장하거나 취소해 주세요.';return}
+   return submit('profile',fields)
+  }
+  form.onsubmit=e=>{
+   e.preventDefault()
+   if(!current)return
+   if(pw.value!==repeat.value){status.textContent='새 비밀번호가 일치하지 않습니다.';return}
+   const fields={previous:current,username:username.value.trim()}
+   if(pw.value)fields.password=pw.value
+   if(!fields.password&&fields.username===current){status.textContent='변경한 내용이 없습니다.';return}
+   if(confirm(n.name+' 학생의 '+(fields.username!==current?'아이디를 '+current+' → '+fields.username+'로'+(fields.password?' 바꾸고 비밀번호도':''):'비밀번호를')+' 변경할까요?'))return submit('login',fields)
+  }
+ }
+}
+
 let canDelete=false
 async function load(){
  const teacher=profile.role==='teacher'
@@ -660,6 +763,7 @@ async function load(){
    const row=text('div','',host)
    row.className='studentRow'
    text('span',[n.name,n.grade].filter(Boolean).join(' · '),row)
+   editStudent(n,row,host)
    addDelete(n,row)
   }
  }
