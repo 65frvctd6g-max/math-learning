@@ -781,12 +781,6 @@ function attachment(a,r){
   reset(){input.value='';preview.replaceChildren();value=undefined;refresh()}
  }
 }
-function detail(a,r){
- text('p',[r.name,r.unit,r.day,r.source,r.book].join(' · '),a)
- text('p',[r.error_reason,r.concept&&'필요한 개념 — '+r.concept,r.memo].filter(Boolean).join(' / '),a)
- if(r.status==='rejected')text('p','반려 사유 — '+(r.teacher_feedback||'풀이와 답을 확인하고 다시 작성해 주세요.'),a).className='reason'
- else if(r.teacher_feedback)text('p','교사 의견 — '+r.teacher_feedback,a)
-}
 const states={pending:'확인 대기',reviewed:'확인 완료',rejected:'반려'}
 function statusOf(r){return ['reviewed','rejected'].includes(r.status)?r.status:'pending'}
 function counts(rows){
@@ -913,6 +907,110 @@ function drawSheet(c,items,start,k,total,who,caption,title){
  write('여수민T',1985,2864,36,300,true)
  c.textAlign='left'
 }
+function drawNotes(c,items,start,total){
+ const ink='#172437',muted='#52627a',blue='#214785'
+ const font=(px,bold)=>{c.font=(bold?'700 ':'400 ')+px+'px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans CJK JP",sans-serif'}
+ function put(str,x,y,size,width,bold=false,color=ink){
+  font(size,bold);c.fillStyle=color;c.fillText(str,x,y,width)
+ }
+ function line(x,y,w,h=2,color='#c4cdd8'){c.fillStyle=color;c.fillRect(x,y,w,h)}
+ c.textAlign='left';c.textBaseline='alphabetic'
+ line(0,0,2100,2970,'#fff')
+ put('오답노트',112,166,63,700,true)
+ c.textAlign='right';put('총 '+total+'문항',1988,162,34,450,true,muted)
+ c.textAlign='left'
+ line(110,213,1880,5,ink);line(1049,218,2,2584)
+ for(const [i,item] of items.entries()){
+  const {r,question,solution,feedback}=item,x=128+i*940,w=904
+  const state=statusOf(r)
+  put(r.name||'학생',x,292,44,386,true)
+  const dateX=x+Math.min(386,c.measureText(r.name||'학생').width)+26
+  put(r.day,dateX,291,34,277,false,muted)
+  const [bg,fg]=({pending:['#fff0af','#614500'],reviewed:['#ddf5e8','#096140'],rejected:['#ffe3e6','#a21b33']})[state]
+  line(x+w-180,241,180,66,bg)
+  c.textAlign='center';put(states[state],x+w-90,285,31,160,true,fg);c.textAlign='left'
+  function layout(px){
+   const blocks=[]
+   function paragraph(value,size=px,bold=false,color=ink,gap=10){
+    font(size,bold)
+    const lines=[]
+    for(const part of String(value).split(/\r?\n/)){
+     let str=''
+     for(const ch of part){
+      if(str&&c.measureText(str+ch).width>w-4){lines.push(str);str=''}
+      str+=ch
+     }
+     lines.push(str)
+    }
+    const step=Math.ceil(size*1.35)
+    blocks.push({height:gap+lines.length*step,paint:y=>lines.forEach((v,j)=>put(v,x,y+gap+size+j*step,size,w,bold,color))})
+   }
+   function label(title){paragraph(title,px,true,blue,25)}
+   function picture(im){
+    if(!im){paragraph('등록된 사진 없음',px-2,false,muted);return}
+    blocks.push({ideal:w*im.naturalHeight/im.naturalWidth,img:im})
+   }
+   paragraph(r.unit||'단원 미지정',px+2,true,blue)
+   paragraph([r.book,r.problem_title,r.source].filter(Boolean).join('  ·  '),px-2,false,muted)
+   blocks.push({height:22,paint:y=>line(x,y+19,w)})
+   label('문제');picture(question)
+   label('풀이/답');picture(solution)
+   blocks.push({height:22,paint:y=>line(x,y+19,w)})
+   label('필요한 개념');paragraph(r.concept||'미작성')
+   label('틀린 이유');paragraph(r.error_reason||'미작성')
+   label('나의 풀이/질문');paragraph(r.memo||'작성한 내용이 없습니다.')
+   label(state==='rejected'?'선생님 피드백 · 반려 사유':'선생님 피드백')
+   if(r.teacher_feedback||!feedback)paragraph(r.teacher_feedback||(state==='rejected'?'풀이와 답을 확인하고 다시 작성해 주세요.':'아직 피드백이 없습니다.'))
+   if(feedback)picture(feedback)
+   return blocks
+  }
+  let blocks,photos,room
+  for(const px of [35,32,29,26,23]){
+   blocks=layout(px);photos=blocks.filter(b=>b.img)
+   room=2450-blocks.reduce((s,b)=>s+(b.height||14),0)
+   if(room>=photos.length*345)break
+  }
+  if(room<photos.length*170)throw Error('noteLength')
+  photos.sort((a,b)=>a.ideal-b.ideal).forEach((b,j)=>{
+   b.h=Math.min(b.ideal,room/(photos.length-j));room-=b.h
+  })
+  let y=323
+  for(const b of blocks){
+   if(b.img){
+    const width=w*b.h/b.ideal
+    c.drawImage(b.img,x+(w-width)/2,y+14,width,b.h)
+    y+=14+b.h
+   }else{b.paint(y);y+=b.height}
+  }
+ }
+ line(110,2802,1880,3,'#758296')
+ put('오답노트',110,2864,29,500,true)
+ c.textAlign='center';put((start/2+1)+' / '+Math.ceil(total/2),1050,2864,30,300,true)
+ c.textAlign='right';put('여수민T',1990,2864,36,300,true)
+ c.textAlign='left'
+}
+async function noteImages(r){
+ const load=async path=>{
+  if(!path)return null
+  const im=await quizImage({image_path:path})
+  const scale=Math.min(1,930/im.naturalWidth,1650/im.naturalHeight)
+  if(scale===1)return im
+  const small=document.createElement('canvas')
+  small.width=Math.max(1,Math.round(im.naturalWidth*scale));small.height=Math.max(1,Math.round(im.naturalHeight*scale))
+  small.getContext('2d').drawImage(im,0,0,small.width,small.height)
+  small.naturalWidth=small.width;small.naturalHeight=small.height
+  return small
+ }
+ const question=await load(r.image_path),solution=await load(r.solution)
+ let feedback=null
+ if(r.has_feedback_photo){
+  const data=check(await db.from('wrong_answers').select('feedback_photo').eq('id',r.id).single())
+  if(!data?.feedback_photo?.startsWith('data:image/jpeg;base64,'))throw Error()
+  feedback=new Image();feedback.src=data.feedback_photo;await feedback.decode()
+ }
+ return {r,question,solution,feedback}
+}
+
 let quizFile=null
 function quizName(student,date=new Date()){
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'2-digit',month:'2-digit',day:'2-digit'}).formatToParts(date)
@@ -937,10 +1035,12 @@ $('shareQuiz').onclick=async()=>{
   if(file===quizFile)$('shareGuide').textContent=err.name==='AbortError'?guide:fallback
  }finally{if(file===quizFile)$('shareQuiz').disabled=false}
 }
-function prepareShare(pdf,name){
+function prepareShare(pdf,name,note=false){
  const link=$('pdfLink'),url=URL.createObjectURL(pdf)
  printUrls.push(url)
  link.href=url;link.download=name;link.hidden=false
+ link.textContent=note?'오답노트 PDF 저장':'오답테스트 PDF 저장'
+ if(note)return
  quizFile=typeof File==='function'?new File([pdf],name,{type:'application/pdf'}):null
  $('fileLabel').textContent=name
  $('sharePanel').hidden=false
@@ -966,15 +1066,16 @@ async function quizImage(row){
   return im
  }finally{URL.revokeObjectURL(url)}
 }
-async function createSheets(rows,who,epoch,print){
+async function createSheets(rows,who,epoch,print,note=false){
+ const kind=note?'오답노트':'오답테스트'
  const createdAt=new Date(),title=quizTitle(createdAt)
- const k=perPage(),pages=[],out=$('output')
+ const k=note?2:perPage(),pages=[],out=$('output')
  const caption=[val('group'),val('bookFilter'),val('topic'),val('origin'),[val('start'),val('end')].filter(Boolean).join(' ~ ')].filter(Boolean).join(' · ')||'오답 복습'
  out.className='sheets'
- const progress=text('p','시험지 준비 중…',out)
+ const progress=text('p',kind+' 준비 중…',out)
  const canvas=document.createElement('canvas')
  canvas.width=2100;canvas.height=2970
- let problem=''
+ let problem='',iLabel=''
  try{
   for(let i=0;i<rows.length;i+=k){
    const items=[]
@@ -982,27 +1083,29 @@ async function createSheets(rows,who,epoch,print){
     if(epoch!==version)return
     problem=row.problem_title
     progress.textContent='문제 사진 준비 중 · '+(i+items.length+1)+' / '+rows.length
-    items.push({unit:row.unit,book:row.book,title:problem,img:await quizImage(row)})
+    items.push(note?await noteImages(row):{unit:row.unit,book:row.book,title:problem,img:await quizImage(row)})
    }
    if(epoch!==version)return
    problem=''
-   drawSheet(canvas.getContext('2d'),items,i,k,rows.length,who,caption,title)
+   iLabel=rows.slice(i,i+k).map(r=>r.problem_title).join(' / ')
+   if(note)drawNotes(canvas.getContext('2d'),items,i,rows.length)
+   else drawSheet(canvas.getContext('2d'),items,i,k,rows.length,who,caption,title)
    const jpg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error()),'image/jpeg',.94))
    if(epoch!==version)return
    pages.push(jpg)
-   const preview=new Image();preview.alt='오답테스트 '+pages.length+'쪽'
+   const preview=new Image();preview.alt=kind+' '+pages.length+'쪽'
    const url=URL.createObjectURL(jpg);printUrls.push(url)
    preview.src=url;out.append(preview);await preview.decode()
   }
   if(epoch!==version)return
   const student=who||(rows.every(r=>r.student_id===rows[0].student_id)?rows[0].name:'공통')
-  prepareShare(makePdf(pages),quizName(student,createdAt))
+  prepareShare(makePdf(pages),quizName(student,createdAt).replace(/오답테스트[.]pdf$/,kind+'.pdf'),note)
   progress.textContent='A4 · '+k+'분할 · '+rows.length+'문항 · '+pages.length+'장'
   print.disabled=false
- }catch{
+ }catch(err){
   if(epoch!==version)return
   clearSheets();out.replaceChildren()
-  text('p',problem?'문제 사진을 불러올 수 없습니다. '+problem+' 문항을 확인해 주세요.':'시험지 생성에 실패했습니다. 문항 수를 줄여 다시 시도해 주세요.',out)
+  text('p',err.message==='noteLength'?'한 칸에 담기에는 글이 너무 깁니다. '+(iLabel||'')+' 내용을 확인해 주세요.':problem?'사진을 불러올 수 없습니다. '+problem+' 문항을 확인해 주세요.':kind+' 생성에 실패했습니다. 문항 수를 줄여 다시 시도해 주세요.',out)
  }finally{canvas.width=canvas.height=1}
 }
 
@@ -1171,13 +1274,13 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
   }catch{ return alert('확인 상태를 조회하지 못했습니다. 다시 시도해 주세요.') }
   if(epoch!==version)return
  }
- clearSheets();$('paper').className=quiz?'':'studyMaterial';$('paper').hidden=false;out.replaceChildren()
- if(quiz){
+ clearSheets();$('paper').className=mode==='report'?'studyMaterial':'';$('paper').hidden=false;out.replaceChildren()
+ if(quiz||mode==='note'){
   const print=$('paper').querySelector('button');print.disabled=true
   $('paper').scrollIntoView()
-  return createSheets(rows,names.find(n=>n.id===val('filter'))?.name,epoch,print)
+  return createSheets(rows,names.find(n=>n.id===val('filter'))?.name,epoch,print,mode==='note')
  }
- text('h2',mode==='note'?'오답노트':'학습 보고서',out)
+ text('h2','학습 보고서',out)
  const who=names.find(n=>n.id===val('filter'))?.name||(profile.role==='student'?profile.name:val('group'))
  text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),val('bookFilter'),!quiz&&states[statusGroup],(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
  $('paper').scrollIntoView()
@@ -1189,18 +1292,6 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  text('p','오답 '+rs.length+'건 · '+counts(rs),a)
  for(const [key,title] of [['book','교재'],['unit','단원'],['error_reason','오답 원인'],['concept','복습할 개념']])text('p',title+' — '+tally(rs,key),a)
  for(const r of rs)if(r.teacher_feedback)text('p',r.book+' · '+r.problem_title+' · '+states[statusOf(r)]+' · '+r.teacher_feedback,a)
- }
- }else for(const [i,r] of rows.entries()){
- if(version!==epoch)return
- const a=text('article','',out);text('h3',(i+1)+'. '+r.problem_title,a)
- await photo(a,r.image_path,'문제 사진')
- {
-  detail(a,r)
-  if(r.solution)await photo(a,r.solution,'풀이 사진')
-  if(r.has_feedback_photo){
-   text('h4','선생님 피드백 사진',a)
-   await showFeedbackPhoto(text('div','',a),r)
-  }
  }
  }
  if(version===epoch)print.disabled=false
