@@ -28,9 +28,10 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <select id="bookFilter" aria-label="교재별 오답 조회"></select>
 <select id="origin" aria-label="출처"><option value="">모든 출처</option><option>수업</option><option>숙제</option><option>재시험</option><option>미분류</option></select>
 <nav><label>시작일<input type="date" id="start"></label><label>종료일<input type="date" id="end"></label></nav>
-<p id="stats" aria-live="polite"></p><details open><summary>수업 자료 만들기</summary>
+<p id="stats" aria-live="polite"></p><details open><summary id="materialsTitle">학습 자료 보기</summary>
+<div id="quizTools" hidden>
 <label>시험 문항 수<input id="count" type="number" min="1" required value="5"></label><small>체크한 문제가 있으면 문항 수와 관계없이 선택한 문제만 출제합니다. 선택이 없으면 조회 결과에서 최근 순으로 출제합니다.</small>
-<button id="quiz">일일 테스트 만들기</button><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
+<button id="quiz">일일 테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
 const $=id=>document.getElementById(id);let profile;const bucket=db.storage.from('wrong-answer-images');function msg(s,ok=false){$('msg').textContent=s||'';$('msg').classList.toggle('ok',ok)}function check(r){if(r.error)throw r.error;return r.data}function text(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
@@ -532,6 +533,8 @@ function deletionTools(kind,rows,parent){
 let canDelete=false
 async function load(){
  const teacher=profile.role==='teacher'
+ $('quizTools').hidden=!teacher
+ $('materialsTitle').textContent=teacher?'수업 자료 만들기':'학습 자료 보기'
  if(teacher&&!canDelete){
   try{canDelete=(await db.functions.invoke('teacher-delete',{body:{kind:'ready'}})).data?.success===true}catch{}
  }
@@ -670,7 +673,9 @@ function render(){
  const a=text('article','',list),head=text('div','',a);head.className='noteHead'
  const label=text('label',(r.revisionOf?'재제출 · ':'')+r.problem_title,head)
  const badge=text('span','',head);showStatus(badge,r)
- const box=document.createElement('input');box.type='checkbox';label.prepend(box);r.box=box
+ if(profile.role==='teacher'){
+  const box=document.createElement('input');box.type='checkbox';label.prepend(box);r.box=box
+ }else delete r.box
  const info=text('div','',a);detail(info,r)
  const wrap=text('details','',a);text('summary','사진 보기',wrap)
  wrap.ontoggle=()=>{if(wrap.open&&!wrap.dataset.loaded){wrap.dataset.loaded=1;text('small','문제',wrap);const p=text('div','',wrap);photo(p,r.image_path,'문제 사진');if(r.solution){text('small','풀이 과정',wrap);photo(wrap,r.solution,'풀이 사진')}}}
@@ -686,7 +691,8 @@ function render(){
 for(const id of ['filter','group','topic','origin','bookFilter','start','end'])$(id).onchange=render
 $('close').onclick=()=>{$('paper').hidden=true;$('records').scrollIntoView()}
 for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
- const quiz=mode==='quiz',out=$('output'),selected=visible.filter(r=>r.box.checked)
+ if(mode==='quiz'&&profile?.role!=='teacher')return
+ const quiz=mode==='quiz',out=$('output'),selected=quiz?visible.filter(r=>r.box?.checked):[]
  let rows=quiz&&selected.length?selected:visible
  if(!rows.length)return alert('먼저 오답을 조회하세요.')
  if(quiz&&!selected.length&&!$('count').reportValidity())return
