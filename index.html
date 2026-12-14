@@ -82,6 +82,26 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 .teacherReply .feedbackView{padding:0;background:none;margin:8px 0 0}
 #list .feedbackEdit{margin-top:12px;border-top:1px solid #e1e7f0}
 #list .feedbackEdit summary{color:#30539d}
+
+#paper .studentReport{background:#fff;padding:0;border:none;border-radius:0;margin:12px 0 34px;white-space:normal}
+.studentReport h2{font-size:23px;margin:0 0 6px;color:#162b4a}
+.reportStudent{font-size:16px;font-weight:700;color:#334b67}
+.reportScope{color:#53647b;margin:4px 0 16px;font-size:14px}
+.reportChart{--bar:#3157bf;margin:20px 0 26px}
+.reportChart.cause{--bar:#087669}
+.reportChart h3{font-size:17px;border-top:2px solid var(--bar);color:var(--bar);padding-top:12px;margin:0 0 12px;break-after:avoid}
+.reportRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:8px 0;align-items:end;break-inside:avoid;font-size:15px;word-break:keep-all}
+.reportRow strong{color:var(--bar);font-variant-numeric:tabular-nums}
+.barTrack{grid-column:1/-1;background:#edf1f6;border-radius:5px;overflow:hidden}
+.barFill{display:block;border-top:12px solid var(--bar);border-radius:5px}
+@media print{
+ #paper .studentReport{break-inside:auto;margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .studentReport+.studentReport{break-before:page}
+ .reportRow{padding:2mm 0;font-size:11pt;gap:1mm 3mm}
+ .barFill{border-top-width:3mm}
+ .reportChart h3{font-size:13pt}
+ .reportChart.cause{break-inside:avoid}
+}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm" novalidate><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -646,10 +666,72 @@ async function load(){
  options('topic','전체 단원',filterChoices(all))
  render()
 }
-function tally(rows,k){
- const m=new Map()
- for(const r of rows){const v=r[k]||'미분류';m.set(v,(m.get(v)||0)+1)}
- return [...m].sort((a,b)=>b[1]-a[1]).map(([v,c])=>v+' '+c+'건').join(' · ')
+function matchesFilters(r){
+ return (!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&(!val('bookFilter')||val('bookFilter')===r.book)&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end'))
+}
+function reportChart(host,title,rows,category,style){
+ const counts=new Map()
+ for(const row of rows){
+  const label=category(row)?.trim()||'미분류'
+  counts.set(label,(counts.get(label)||0)+1)
+ }
+ const sorted=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ko'))
+ const chart=text('div','',host);chart.className='reportChart '+style
+ text('h3',title,chart)
+ for(const [label,count] of sorted){
+  const row=text('div','',chart);row.className='reportRow'
+  text('span',label,row)
+  text('strong',count+'문항',row)
+  const track=text('div','',row);track.className='barTrack'
+  const bar=text('span','',track);bar.className='barFill'
+  bar.style.width=(100*count/sorted[0][1])+'%'
+ }
+}
+function drawReports(out,rows){
+ const students=new Map()
+ for(const r of rows){
+  if(r.status!=='reviewed')continue
+  if(!students.has(r.student_id))students.set(r.student_id,[])
+  students.get(r.student_id).push(r)
+ }
+ for(const rs of students.values()){
+  const a=text('article','',out);a.className='studentReport'
+  text('h2','학습 보고서',a)
+  text('div',[rs[0].name,rs[0].grade].filter(Boolean).join(' · '),a).className='reportStudent'
+  const period=val('start')||val('end')?(val('start')||'처음')+' ~ '+(val('end')||'현재'):'전체 기간'
+  text('div',[period,val('topic'),val('origin'),val('bookFilter'),'확인 완료 기준'].filter(Boolean).join(' · '),a).className='reportScope'
+  reportChart(a,'단원별 오답 수',rs,r=>r.unit?.split(' › ')[0],'unit')
+  reportChart(a,'오답 원인별 문제 수',rs,r=>r.error_reason,'cause')
+ }
+}
+async function openReport(){
+ const epoch=++version,out=$('output'),button=$('report')
+ const print=$('paper').querySelector('button')
+ button.disabled=true;print.disabled=true
+ clearSheets();$('paper').className='studyMaterial';$('paper').hidden=false
+ out.replaceChildren();text('p','확인 완료된 오답을 집계하고 있어요.',out)
+ $('paper').scrollIntoView()
+ try{
+  const rows=[]
+  for(let offset=0;;offset+=500){
+   let q=db.from('wrong_answers').select('id,student_id,unit,error_reason,created_at,status,student_memo').eq('status','reviewed')
+   const student=profile.role==='student'?profile.id:val('filter')
+   if(student)q=q.eq('student_id',student)
+   const batch=check(await q.order('id').range(offset,offset+499))
+   if(epoch!==version)return
+   for(const raw of batch){
+    if(raw.status!=='reviewed'||(student&&raw.student_id!==student))continue
+    const r=decode(raw)
+    if(matchesFilters(r))rows.push(r)
+   }
+   if(batch.length<500)break
+  }
+  out.replaceChildren()
+  if(!rows.length){text('p','조회 조건에 맞는 확인 완료 오답이 없습니다.',out);return}
+  drawReports(out,rows);print.disabled=false
+ }catch{
+  if(epoch===version){out.replaceChildren();text('p','보고서를 불러오지 못했습니다. 다시 시도해 주세요.',out)}
+ }finally{button.disabled=false}
 }
 async function photo(a,path,title){
  if(!path){text('small','사진 없음',a);return}
@@ -1231,7 +1313,7 @@ function rewrite(a,r){
 function render(){
  imageObserver?.disconnect()
  version++;$('paper').hidden=true
- visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&(!val('bookFilter')||val('bookFilter')===r.book)&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
+ visible=all.filter(matchesFilters)
  const revised=new Set(all.filter(x=>x.revisionOf).map(x=>x.student_id+'/'+x.revisionOf))
  const list=$('list');list.replaceChildren()
  const addDelete=profile.role==='teacher'&&visible.length?deletionTools('answer',visible,list):null
@@ -1261,7 +1343,8 @@ function render(){
 }
 for(const id of ['filter','group','topic','origin','bookFilter','start','end'])$(id).onchange=render
 $('close').onclick=()=>{version++;clearSheets();$('output').replaceChildren();$('paper').hidden=true;$('records').scrollIntoView()}
-for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
+$('report').onclick=openReport
+for(const mode of ['quiz','note'])$(mode).onclick=async()=>{
  if(mode==='quiz'&&profile?.role!=='teacher')return
  const quiz=mode==='quiz',out=$('output'),pool=quiz?eligible():visible.filter(inGroup)
  const selected=quiz?pool.filter(r=>r.box?.checked):[]
@@ -1278,27 +1361,10 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
   }catch{ return alert('확인 상태를 조회하지 못했습니다. 다시 시도해 주세요.') }
   if(epoch!==version)return
  }
- clearSheets();$('paper').className=mode==='report'?'studyMaterial':'';$('paper').hidden=false;out.replaceChildren()
- if(quiz||mode==='note'){
-  const print=$('paper').querySelector('button');print.disabled=true
-  $('paper').scrollIntoView()
-  return createSheets(rows,names.find(n=>n.id===val('filter'))?.name,epoch,print,mode==='note')
- }
- text('h2','학습 보고서',out)
- const who=names.find(n=>n.id===val('filter'))?.name||(profile.role==='student'?profile.name:val('group'))
- text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),val('bookFilter'),!quiz&&states[statusGroup],(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
- $('paper').scrollIntoView()
+ clearSheets();$('paper').className='';$('paper').hidden=false;out.replaceChildren()
  const print=$('paper').querySelector('button');print.disabled=true
- if(mode==='report'){
- for(const id of new Set(rows.map(r=>r.student_id))){
- const rs=rows.filter(r=>r.student_id===id),a=text('article','',out)
- text('h3',rs[0].name+' · '+rs[0].grade,a)
- text('p','오답 '+rs.length+'건 · '+counts(rs),a)
- for(const [key,title] of [['book','교재'],['unit','단원'],['error_reason','오답 원인'],['concept','복습할 개념']])text('p',title+' — '+tally(rs,key),a)
- for(const r of rs)if(r.teacher_feedback)text('p',r.book+' · '+r.problem_title+' · '+states[statusOf(r)]+' · '+r.teacher_feedback,a)
- }
- }
- if(version===epoch)print.disabled=false
+ $('paper').scrollIntoView()
+ return createSheets(rows,names.find(n=>n.id===val('filter'))?.name,epoch,print,mode==='note')
 }
 function loginMessage(error){
  const code=error?.code
