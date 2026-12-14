@@ -626,10 +626,10 @@ function decode(r){
  let d={}
  try{if(r.student_memo?.startsWith('math-v2:'))d=JSON.parse(r.student_memo.slice(8))}catch{}
  const n=names.find(n=>n.id===r.student_id)
- return {...r,book:books.includes(d?.book)?d.book:'교재 미지정',revisionOf:d?.revisionOf,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:r.student_memo?.startsWith('math-v2:')?(d?.memo??''):r.student_memo}
+ return {...r,book:books.includes(d?.book)?d.book:'교재 미지정',revisionOf:d?.revisionOf,priorRevision:d?.priorRevision,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:r.student_memo?.startsWith('math-v2:')?(d?.memo??''):r.student_memo}
 }
 let deleting=false
-function deletionTools(kind,rows,parent){
+function deletionTools(kind,rows,parent,accountRows=all){
  const account=kind==='account'
  const label=account?'학생 계정':'오답'
  const panel=text('details','',parent)
@@ -653,7 +653,7 @@ function deletionTools(kind,rows,parent){
  }
  cancel.onclick=()=>panel.open=false
  const snapshot=new Map(names.map(n=>[n.id,[]]))
- for(const r of all)snapshot.get(r.student_id)?.push(String(r.id))
+ for(const r of accountRows)snapshot.get(r.student_id)?.push(String(r.id))
  const total=r=>snapshot.get(r.id).length
  const describe=r=>account?[r.name,r.grade,'구분 번호 '+r.id.slice(-6),'오답 '+total(r)+'건'].filter(Boolean).join(' · '):[r.name,r.day,r.unit,r.book,r.problem_title,String(r.id).slice(-6)].join(' · ')
  for(const r of rows){
@@ -837,6 +837,16 @@ function showRoster(groups,host,addDelete){
   }
  }
 }
+function currentNotes(notes){
+ const replaced=new Set()
+ for(const n of notes){
+  if(!n.revisionOf)continue
+  for(const id of [n.revisionOf,n.priorRevision]){
+   if(id&&id!==n.id)replaced.add(JSON.stringify([n.student_id,n.unit,n.problem_title,id]))
+  }
+ }
+ return notes.filter(n=>n.status!=='rejected'||!replaced.has(JSON.stringify([n.student_id,n.unit,n.problem_title,n.id])))
+}
 async function load(){
  const teacher=profile.role==='teacher'
  $('quizTools').hidden=!teacher
@@ -864,11 +874,11 @@ async function load(){
  if(!teacher)q=q.eq('student_id',profile.id)
  const page=check(await q);rows.push(...page);if(page.length<500)break
  }
- all=rows.map(decode)
+ all=currentNotes(rows.map(decode))
  if(teacher&&names.length){
   const host=$('students')
   if(!canDelete)text('p','삭제 서버에 연결할 수 없습니다. 새로고침 후에도 버튼이 비활성 상태라면 Supabase의 teacher-delete 배포 상태를 확인하세요.',host)
-  const addDelete=deletionTools('account',names,host)
+  const addDelete=deletionTools('account',names,host,rows)
   showRoster(groups,host,addDelete)
  }
  options('topic','전체 단원',filterChoices(all))
@@ -1484,7 +1494,7 @@ function review(a,r,badge,info){
 function rewrite(a,r){
  const panel=text('details','',a)
  text('summary','오답 다시 작성하기',panel)
- text('small','기존 문제 사진을 사용합니다. 고친 풀이 사진을 올려 주세요.',panel)
+ text('small','고친 풀이 사진을 올려 주세요. 문제 사진은 그대로 쓸 수 있어요. 재제출하면 이전 반려본과 피드백은 삭제됩니다.',panel)
  const form=text('form','',panel)
  const bookChoice=$('book').cloneNode(true);bookChoice.removeAttribute('id');bookChoice.value=books.includes(r.book)?r.book:''
  text('label','교재명',form).append(bookChoice)
@@ -1511,8 +1521,8 @@ function rewrite(a,r){
    const path=profile.id+'/'+crypto.randomUUID(),solution=profile.id+'/'+crypto.randomUUID()
    check(await bucket.upload(path,original,{contentType:original.type}))
    check(await bucket.upload(solution,sol,{contentType:sol.type}))
-   check(await db.from('wrong_answers').insert({student_id:profile.id,unit:r.unit,problem_title:r.problem_title,image_path:path,error_reason:reason.value,student_memo:'math-v2:'+JSON.stringify({solution,source:r.source,book:bookChoice.value,concept:concept.value,memo:memo.value,revisionOf:r.id})}))
-   saved=true;msg('다시 제출했어요. 선생님 확인을 기다려 주세요.',true)
+   check(await db.from('wrong_answers').insert({student_id:profile.id,unit:r.unit,problem_title:r.problem_title,image_path:path,error_reason:reason.value,student_memo:'math-v2:'+JSON.stringify({solution,source:r.source,book:bookChoice.value,concept:concept.value,memo:memo.value,revisionOf:r.id,priorRevision:r.priorRevision||r.revisionOf})}))
+   saved=true;msg('다시 제출했어요. 이제 확인 대기 상태예요.',true)
    await load().catch(()=>msg('재제출 완료 · 목록을 새로고침해 주세요.',true))
   }catch(err){msg(err.message)}
   finally{send.disabled=saved}
@@ -1522,7 +1532,6 @@ function render(){
  imageObserver?.disconnect()
  version++;$('paper').hidden=true
  visible=all.filter(matchesFilters)
- const revised=new Set(all.filter(x=>x.revisionOf).map(x=>x.student_id+'/'+x.revisionOf))
  const list=$('list');list.replaceChildren()
  const addDelete=profile.role==='teacher'&&visible.length?deletionTools('answer',visible,list):null
  if(addDelete&&!canDelete)text('small','삭제 서버 연결을 확인할 수 없어 삭제가 비활성화됐습니다. 새로고침해 주세요.',list)
@@ -1542,8 +1551,7 @@ function render(){
  review(a,r,badge,info)
  addDelete(r,a)
  }else if(r.status==='rejected'){
- if(revised.has(r.student_id+'/'+r.id))text('small','재제출한 오답입니다. 새 제출본에서 확인 상태를 확인하세요.',a)
- else rewrite(a,r)
+ rewrite(a,r)
  }
  }
  showStats()
