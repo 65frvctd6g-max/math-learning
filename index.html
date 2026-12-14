@@ -23,7 +23,9 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <label id="subLabel" hidden>세부 단원 (선택)<select id="unit"></select></label>
 <small>2022 개정 · 교재마다 단원 순서가 다를 수 있어요.</small>
 <label>출처<select id="source"><option>수업</option><option>숙제</option><option>재시험</option></select></label>
+<label>교재명<select id="book" required></select></label>
 <label>필요한 개념<input id="concept" required placeholder="예) 두 점으로 기울기 구하기"></label><label>문제 번호</label><input id="problem" required><label>문제 사진</label><small>시험지에 그대로 들어가요. 이름과 풀이를 빼고 문제만 찍어 주세요.</small><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required><label>풀이 과정 사진<input type="file" id="solution" accept="image/*" required></label><small>사진 한 장당 최대 5MB</small><label>틀린 이유</label><select id="reason"><option>개념 이해 부족</option><option>계산 실수</option><option>문제 해석 오류</option><option>풀이 과정 오류</option><option>기타</option></select><label>나의 풀이 / 질문</label><textarea id="memo"></textarea><button>제출하기</button></form></section><section id="records" hidden><h2 id="recordTitle">오답노트</h2><select id="filter" hidden aria-label="학생별 오답 조회"></select><select id="group" hidden aria-label="반"></select><select id="topic" aria-label="단원"></select>
+<select id="bookFilter" aria-label="교재별 오답 조회"></select>
 <select id="origin" aria-label="출처"><option value="">모든 출처</option><option>수업</option><option>숙제</option><option>재시험</option><option>미분류</option></select>
 <nav><label>시작일<input type="date" id="start"></label><label>종료일<input type="date" id="end"></label></nav>
 <p id="stats" aria-live="polite"></p><details open><summary>수업 자료 만들기</summary>
@@ -443,11 +445,14 @@ function options(id,label,values){
  for(const v of new Set(values.filter(Boolean)))el.add(new Option(v,v))
  if(values.includes(old))el.value=old
 }
+const books=['개념+유형 (개념편)','개념+유형 (유형편)','마플시너지','프린트']
+options('book','교재 선택',books)
+options('bookFilter','전체 교재',[...books,'교재 미지정'])
 function decode(r){
  let d={}
  try{if(r.student_memo?.startsWith('math-v2:'))d=JSON.parse(r.student_memo.slice(8))}catch{}
  const n=names.find(n=>n.id===r.student_id)
- return {...r,revisionOf:d?.revisionOf,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:d?.memo??r.student_memo}
+ return {...r,book:books.includes(d?.book)?d.book:'교재 미지정',revisionOf:d?.revisionOf,name:n?.name||'학생',grade:n?.grade||'',day:new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),source:d?.source||'미분류',solution:d?.solution?.startsWith?.(r.student_id+'/')?d.solution:null,concept:d?.concept,memo:d?.memo??r.student_memo}
 }
 let deleting=false
 function deletionTools(kind,rows,parent){
@@ -476,7 +481,7 @@ function deletionTools(kind,rows,parent){
  const snapshot=new Map(names.map(n=>[n.id,[]]))
  for(const r of all)snapshot.get(r.student_id)?.push(String(r.id))
  const total=r=>snapshot.get(r.id).length
- const describe=r=>account?[r.name,r.grade,'구분 번호 '+r.id.slice(-6),'오답 '+total(r)+'건'].filter(Boolean).join(' · '):[r.name,r.day,r.unit,r.problem_title,String(r.id).slice(-6)].join(' · ')
+ const describe=r=>account?[r.name,r.grade,'구분 번호 '+r.id.slice(-6),'오답 '+total(r)+'건'].filter(Boolean).join(' · '):[r.name,r.day,r.unit,r.book,r.problem_title,String(r.id).slice(-6)].join(' · ')
  for(const r of rows){
   const line=text('label',describe(r),panel)
   const box=document.createElement('input')
@@ -576,7 +581,7 @@ async function photo(a,path,title){
  }catch{text('small',title+' 불러오기 실패 · 새로고침 후 다시 시도하세요.',a)}
 }
 function detail(a,r){
- text('p',[r.name,r.unit,r.day,r.source].join(' · '),a)
+ text('p',[r.name,r.unit,r.day,r.source,r.book].join(' · '),a)
  text('p',[r.error_reason,r.concept&&'필요한 개념 — '+r.concept,r.memo].filter(Boolean).join(' / '),a)
  if(r.status==='rejected')text('p','반려 사유 — '+(r.teacher_feedback||'풀이와 답을 확인하고 다시 작성해 주세요.'),a).className='reason'
  else if(r.teacher_feedback)text('p','교사 의견 — '+r.teacher_feedback,a)
@@ -620,6 +625,8 @@ function rewrite(a,r){
  text('summary','오답 다시 작성하기',panel)
  text('small','기존 문제 사진을 사용합니다. 고친 풀이 사진을 올려 주세요.',panel)
  const form=text('form','',panel)
+ const bookChoice=$('book').cloneNode(true);bookChoice.removeAttribute('id');bookChoice.value=books.includes(r.book)?r.book:''
+ text('label','교재명',form).append(bookChoice)
  const concept=text('input','',text('label','필요한 개념',form));concept.value=r.concept||'';concept.required=true
  const reason=$('reason').cloneNode(true);reason.removeAttribute('id');reason.value=r.error_reason||'기타';reason.required=true
  text('label','틀린 이유',form).append(reason)
@@ -643,7 +650,7 @@ function rewrite(a,r){
    const path=profile.id+'/'+crypto.randomUUID(),solution=profile.id+'/'+crypto.randomUUID()
    check(await bucket.upload(path,original,{contentType:original.type}))
    check(await bucket.upload(solution,sol,{contentType:sol.type}))
-   check(await db.from('wrong_answers').insert({student_id:profile.id,unit:r.unit,problem_title:r.problem_title,image_path:path,error_reason:reason.value,student_memo:'math-v2:'+JSON.stringify({solution,source:r.source,concept:concept.value,memo:memo.value,revisionOf:r.id})}))
+   check(await db.from('wrong_answers').insert({student_id:profile.id,unit:r.unit,problem_title:r.problem_title,image_path:path,error_reason:reason.value,student_memo:'math-v2:'+JSON.stringify({solution,source:r.source,book:bookChoice.value,concept:concept.value,memo:memo.value,revisionOf:r.id})}))
    saved=true;msg('다시 제출했어요. 선생님 확인을 기다려 주세요.',true)
    await load().catch(()=>msg('재제출 완료 · 목록을 새로고침해 주세요.',true))
   }catch(err){msg(err.message)}
@@ -652,7 +659,7 @@ function rewrite(a,r){
 }
 function render(){
  version++;$('paper').hidden=true
- visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
+ visible=all.filter(r=>(!val('filter')||r.student_id===val('filter'))&&(!val('group')||r.grade===val('group'))&&(!val('bookFilter')||val('bookFilter')===r.book)&&matchesUnit(r.unit,val('topic'))&&(!val('origin')||r.source===val('origin'))&&r.day>=val('start')&&(!val('end')||r.day<=val('end')))
  showStats()
  const revised=new Set(all.filter(x=>x.revisionOf).map(x=>x.student_id+'/'+x.revisionOf))
  const list=$('list');list.replaceChildren()
@@ -676,7 +683,7 @@ function render(){
  }
  }
 }
-for(const id of ['filter','group','topic','origin','start','end'])$(id).onchange=render
+for(const id of ['filter','group','topic','origin','bookFilter','start','end'])$(id).onchange=render
 $('close').onclick=()=>{$('paper').hidden=true;$('records').scrollIntoView()}
 for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  const quiz=mode==='quiz',out=$('output'),selected=visible.filter(r=>r.box.checked)
@@ -688,7 +695,7 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  $('paper').hidden=false;out.replaceChildren()
  text('h2',quiz?'일일 테스트':mode==='note'?'오답노트':'학습 보고서',out)
  const who=names.find(n=>n.id===val('filter'))?.name||(profile.role==='student'?profile.name:val('group'))
- text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
+ text('p',[who||(quiz?'이름 ______________':'전체 학생'),val('topic'),val('origin'),val('bookFilter'),(val('start')||'처음')+' ~ '+(val('end')||'현재'),rows.length+'문항'].filter(Boolean).join(' · '),out)
  $('paper').scrollIntoView()
  const print=$('paper').querySelector('button');print.disabled=true
  if(mode==='report'){
@@ -696,8 +703,8 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  const rs=rows.filter(r=>r.student_id===id),a=text('article','',out)
  text('h3',rs[0].name+' · '+rs[0].grade,a)
  text('p','오답 '+rs.length+'건 · '+counts(rs),a)
- for(const [key,title] of [['unit','단원'],['error_reason','오답 원인'],['concept','복습할 개념']])text('p',title+' — '+tally(rs,key),a)
- for(const r of rs)if(r.teacher_feedback)text('p',r.problem_title+' · '+states[statusOf(r)]+' · '+r.teacher_feedback,a)
+ for(const [key,title] of [['book','교재'],['unit','단원'],['error_reason','오답 원인'],['concept','복습할 개념']])text('p',title+' — '+tally(rs,key),a)
+ for(const r of rs)if(r.teacher_feedback)text('p',r.book+' · '+r.problem_title+' · '+states[statusOf(r)]+' · '+r.teacher_feedback,a)
  }
  }else for(const [i,r] of rows.entries()){
  if(version!==epoch)return
@@ -711,7 +718,7 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
 $('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;msg('');try{let email=$('email').value.trim();if(!email.includes('@'))email=email.toLowerCase()+'@students.example.com';const data=check(await db.auth.signInWithPassword({email,password:$('pw').value}));$('pw').value='';profile=check(await db.from('profiles').select('*').eq('id',data.user.id).single());if(!['teacher','student'].includes(profile.role)){profile=null;throw Error('등록되지 않은 권한입니다.')}const teacher=profile.role==='teacher';$('login').hidden=true;$('home').hidden=false;$('records').hidden=false;$('submit').hidden=teacher;$('manage').hidden=!teacher;$('filter').hidden=!teacher;$('welcome').textContent=teacher?'선생님 관리자':profile.name+'님';$('recordTitle').textContent=teacher?'전체 학생 오답':'내 오답노트';await load()}catch(e){if(!profile)await db.auth.signOut();msg(e.message)}finally{b.disabled=false}};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('refresh').onclick=()=>load().catch(e=>msg(e.message));
 $('createForm').onsubmit=async e=>{e.preventDefault();if(profile?.role!=='teacher')return;const b=e.submitter;b.disabled=true;msg('');try{const session=check(await db.auth.getSession()).session;if(!session)throw Error('다시 로그인하세요.');const username=$('username').value.trim();const result=await db.functions.invoke('create-student',{headers:{Authorization:'Bearer '+session.access_token},body:{name:$('name').value.trim(),grade:$('grade').value.trim(),username,password:$('studentPw').value}});if(result.error){let detail;try{detail=await result.error.context.json()}catch{}throw Error(detail?.error||result.error.message)}if(!result.data?.success)throw Error(result.data?.error||'계정 생성 결과를 확인할 수 없습니다.');e.target.reset();msg('학생 계정 생성 완료: '+username,true);await load()}catch(e){msg(e.message)}finally{b.disabled=false}};
-$('errorForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const file=$('photo').files[0];if(!file||file.size>5242880)throw Error('5MB 이하 사진을 선택하세요.');const sol=$('solution').files[0];if(!sol||sol.size>5242880)throw Error('풀이 사진은 5MB 이하로 선택하세요.');const path=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(path,file,{contentType:file.type}));const solution=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(solution,sol,{contentType:sol.type}));check(await db.from('wrong_answers').insert({student_id:profile.id,unit:unit.value||chapter.value,problem_title:$('problem').value,image_path:path,error_reason:$('reason').value,student_memo:'math-v2:'+JSON.stringify({solution,source:$('source').value,concept:$('concept').value,memo:$('memo').value})}));e.target.reset();msg('제출 완료',true);await load().catch(()=>msg('제출 완료 · 목록을 새로고침하세요.',true))}catch(e){msg(e.message)}finally{b.disabled=false}};
+$('errorForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const file=$('photo').files[0];if(!file||file.size>5242880)throw Error('5MB 이하 사진을 선택하세요.');const sol=$('solution').files[0];if(!sol||sol.size>5242880)throw Error('풀이 사진은 5MB 이하로 선택하세요.');const path=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(path,file,{contentType:file.type}));const solution=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(solution,sol,{contentType:sol.type}));check(await db.from('wrong_answers').insert({student_id:profile.id,unit:unit.value||chapter.value,problem_title:$('problem').value,image_path:path,error_reason:$('reason').value,student_memo:'math-v2:'+JSON.stringify({solution,source:$('source').value,book:val('book'),concept:$('concept').value,memo:$('memo').value})}));e.target.reset();msg('제출 완료',true);await load().catch(()=>msg('제출 완료 · 목록을 새로고침하세요.',true))}catch(e){msg(e.message)}finally{b.disabled=false}};
 </script></body></html>
 
 
