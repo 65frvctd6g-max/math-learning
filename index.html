@@ -17,6 +17,16 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 #stats{font-size:14px;line-height:1.8}
 #list article{background:white}
 #list textarea{margin-top:12px}
+
+.feedbackView{background:#edf4ff;border-radius:12px;padding:0 12px;margin:10px 0;color:#214797}
+.feedbackView img,.attachment img{max-height:none;border-radius:8px;margin:0 auto 12px}
+.feedbackView[open]{padding-bottom:4px}
+.attachment{padding:10px 12px;background:#f4f7fc;border-radius:12px;margin:6px 0}
+.attachment label{margin:0;font-size:15px;font-weight:650}
+.attachment input{padding:8px;background:white;font-size:14px}
+.attachment button,.saveFeedback{background:#e9efff;color:#234795}
+.attachment small{white-space:pre-line}
+.attachment img{max-height:240px}
 </style></head><body><main><h1>∑ 수학 학습 관리</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm"><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><h2>오답 제출</h2><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -552,7 +562,7 @@ async function load(){
  if(names.some(n=>n.id===old))$('filter').value=old
  let rows=[]
  for(let i=0;;i+=500){
- let q=db.from('wrong_answers').select('*').order('created_at',{ascending:false}).order('id').range(i,i+499)
+ let q=db.from('wrong_answers').select('id,student_id,unit,problem_title,image_path,error_reason,student_memo,created_at,status,teacher_feedback,has_feedback_photo').order('created_at',{ascending:false}).order('id').range(i,i+499)
  if(!teacher)q=q.eq('student_id',profile.id)
  const page=check(await q);rows.push(...page);if(page.length<500)break
  }
@@ -583,6 +593,86 @@ async function photo(a,path,title){
  const im=new Image();im.alt=title;a.append(im);im.src=url;await im.decode()
  }catch{text('small',title+' 불러오기 실패 · 새로고침 후 다시 시도하세요.',a)}
 }
+async function compressFeedback(file){
+ if(file.size>20*1024*1024)throw Error('20MB 이하의 사진을 선택해 주세요.')
+ if(!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type))throw Error('사진 파일을 선택해 주세요.')
+ const url=URL.createObjectURL(file),im=new Image()
+ try{
+  im.src=url
+  try{await im.decode()}catch{throw Error('사진을 열 수 없어요. JPG 또는 PNG로 다시 선택해 주세요.')}
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+  for(const side of [2048,1600,1280,960]){
+   const scale=Math.min(1,side/Math.max(im.naturalWidth,im.naturalHeight))
+   canvas.width=Math.max(1,Math.round(im.naturalWidth*scale))
+   canvas.height=Math.max(1,Math.round(im.naturalHeight*scale))
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(im,0,0,canvas.width,canvas.height)
+   for(const quality of [.86,.72]){
+    const data=canvas.toDataURL('image/jpeg',quality)
+    if(data.startsWith('data:image/jpeg;base64,')&&data.length<=650000)return data
+   }
+  }
+  throw Error('사진 크기를 줄여 다시 선택해 주세요.')
+ }finally{URL.revokeObjectURL(url)}
+}
+async function showFeedbackPhoto(host,r){
+ try{
+  const data=check(await db.from('wrong_answers').select('feedback_photo').eq('id',r.id).single())
+  if(!data?.feedback_photo?.startsWith('data:image/jpeg;base64,'))throw Error()
+  const img=new Image();img.alt='선생님 피드백 사진';img.src=data.feedback_photo
+  await img.decode();host.replaceChildren(img)
+  return true
+ }catch{host.textContent='피드백 사진을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.';return false}
+}
+function feedbackViewer(info,r){
+ if(!r.has_feedback_photo)return
+ const panel=text('details','',info);panel.className='feedbackView'
+ text('summary','선생님 피드백 사진 보기',panel)
+ const host=text('div','',panel)
+ let loaded=false
+ panel.ontoggle=async()=>{
+  if(!panel.open||loaded)return
+  loaded=true;host.textContent='사진을 불러오는 중…'
+  loaded=await showFeedbackPhoto(host,r)
+ }
+}
+function attachment(a,r){
+ const panel=text('div','',a);panel.className='attachment'
+ const input=text('input','',text('label','피드백 사진 첨부 (선택)',panel))
+ input.type='file';input.accept='image/jpeg,image/png,image/webp,image/heic,image/heif'
+ const preview=text('div','',panel),notice=text('small','',panel)
+ const clear=text('button','',panel);clear.type='button'
+ let value,processing=false,busy=false
+ function refresh(){
+  clear.hidden=!r.has_feedback_photo&&value===undefined
+  clear.textContent=value===null?'삭제 취소':value?'선택 취소':'저장된 사진 삭제'
+  notice.textContent=processing?'사진 준비 중…':value===null?'저장하면 사진이 삭제됩니다.':value?(r.has_feedback_photo?'저장하면 기존 사진이 교체됩니다.':'저장하면 학생에게 보입니다.'):'사진 1장 · 최대 20MB · 자동 압축'
+  input.disabled=clear.disabled=processing||busy
+ }
+ clear.onclick=()=>{
+  input.value='';preview.replaceChildren()
+  value=value===undefined?null:undefined
+  refresh()
+ }
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return
+  value=undefined;preview.replaceChildren();processing=true;refresh()
+  try{
+   value=await compressFeedback(file)
+   const img=new Image();img.alt='피드백 사진 미리보기';img.src=value;preview.append(img)
+  }catch(e){input.value='';msg(e.message)}
+  finally{processing=false;refresh()}
+ }
+ refresh()
+ return {
+  patch(){
+   if(processing)throw Error('사진 준비가 끝난 후 저장해 주세요.')
+   return value===undefined?{}:{feedback_photo:value}
+  },
+  lock(on){busy=on;refresh()},
+  reset(){input.value='';preview.replaceChildren();value=undefined;refresh()}
+ }
+}
 function detail(a,r){
  text('p',[r.name,r.unit,r.day,r.source,r.book].join(' · '),a)
  text('p',[r.error_reason,r.concept&&'필요한 개념 — '+r.concept,r.memo].filter(Boolean).join(' / '),a)
@@ -603,24 +693,29 @@ function showStats(){
 }
 function review(a,r,badge,info){
  const f=text('textarea','',a);f.placeholder='피드백 또는 반려 사유 (선택)';f.value=r.teacher_feedback||''
+ const image=attachment(a,r)
+ const keep=text('button','피드백만 저장',a);keep.className='saveFeedback'
  const actions=text('div','',a);actions.className='reviewActions'
  const approve=text('button','확인 완료',actions),reject=text('button','반려',actions)
  approve.className='reviewed';reject.className='reject'
- text('small','선택한 상태와 피드백이 함께 저장됩니다.',a)
- async function save(status){
+ text('small','확인 완료 또는 반려를 눌러도 글과 사진이 함께 저장됩니다.',a)
+ async function save(status,only=false){
   if(profile.role!=='teacher'||approve.disabled)return
-  if(status==='rejected'&&!confirm(r.name+' · '+r.problem_title+' 오답을 반려하고 다시 작성을 요청할까요?'))return
-  approve.disabled=reject.disabled=f.disabled=true
+  if(!only&&status==='rejected'&&!confirm(r.name+' · '+r.problem_title+' 오답을 반려하고 다시 작성을 요청할까요?'))return
+  approve.disabled=reject.disabled=f.disabled=keep.disabled=true;image.lock(true)
   try{
-   const saved=check(await db.from('wrong_answers').update({status,teacher_feedback:f.value.trim()}).eq('id',r.id).eq('status',r.status).select('id,status,teacher_feedback').maybeSingle())
+   const patch=image.patch()
+   if(patch.feedback_photo===null&&!confirm('저장된 피드백 사진을 삭제할까요?'))return
+   const saved=check(await db.from('wrong_answers').update({status,teacher_feedback:f.value.trim(),...patch}).eq('id',r.id).eq('status',r.status).select('id,status,teacher_feedback,has_feedback_photo').maybeSingle())
    if(!saved)throw Error('오답 상태가 변경되었습니다. 새로고침해 주세요.')
-   Object.assign(r,saved)
-   showStatus(badge,r);showStats();info.replaceChildren();detail(info,r)
+   Object.assign(r,saved);image.reset()
+   showStatus(badge,r);showStats();info.replaceChildren();detail(info,r);feedbackViewer(info,r)
    $('paper').hidden=true;version++
-   msg(r.problem_title+' · '+states[status]+' 저장 완료',true)
+   msg(r.problem_title+' · '+(only?'피드백':states[status])+' 저장 완료',true)
   }catch(e){msg(e.message)}
-  finally{approve.disabled=reject.disabled=f.disabled=false}
+  finally{approve.disabled=reject.disabled=f.disabled=keep.disabled=false;image.lock(false)}
  }
+ keep.onclick=()=>save(r.status,true)
  approve.onclick=()=>save('reviewed');reject.onclick=()=>save('rejected')
 }
 function rewrite(a,r){
@@ -676,7 +771,7 @@ function render(){
  if(profile.role==='teacher'){
   const box=document.createElement('input');box.type='checkbox';label.prepend(box);r.box=box
  }else delete r.box
- const info=text('div','',a);detail(info,r)
+ const info=text('div','',a);detail(info,r);feedbackViewer(info,r)
  const wrap=text('details','',a);text('summary','사진 보기',wrap)
  wrap.ontoggle=()=>{if(wrap.open&&!wrap.dataset.loaded){wrap.dataset.loaded=1;text('small','문제',wrap);const p=text('div','',wrap);photo(p,r.image_path,'문제 사진');if(r.solution){text('small','풀이 과정',wrap);photo(wrap,r.solution,'풀이 사진')}}}
  if(profile.role==='teacher'){
@@ -717,7 +812,14 @@ for(const mode of ['quiz','note','report'])$(mode).onclick=async()=>{
  const a=text('article','',out);text('h3',(i+1)+'. '+r.problem_title,a)
  await photo(a,r.image_path,'문제 사진')
  if(quiz)text('div','답 __________________',a).className='space'
- else{detail(a,r);if(r.solution)await photo(a,r.solution,'풀이 사진')}
+ else{
+  detail(a,r)
+  if(r.solution)await photo(a,r.solution,'풀이 사진')
+  if(r.has_feedback_photo){
+   text('h4','선생님 피드백 사진',a)
+   await showFeedbackPhoto(text('div','',a),r)
+  }
+ }
  }
  if(version===epoch){print.disabled=quiz&&!!out.querySelector('small');if(print.disabled)text('p','문제 사진을 불러오지 못했습니다. 해당 문항을 제외하거나 다시 시도하세요.',out)}
 }
@@ -726,5 +828,3 @@ $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('refr
 $('createForm').onsubmit=async e=>{e.preventDefault();if(profile?.role!=='teacher')return;const b=e.submitter;b.disabled=true;msg('');try{const session=check(await db.auth.getSession()).session;if(!session)throw Error('다시 로그인하세요.');const username=$('username').value.trim();const result=await db.functions.invoke('create-student',{headers:{Authorization:'Bearer '+session.access_token},body:{name:$('name').value.trim(),grade:$('grade').value.trim(),username,password:$('studentPw').value}});if(result.error){let detail;try{detail=await result.error.context.json()}catch{}throw Error(detail?.error||result.error.message)}if(!result.data?.success)throw Error(result.data?.error||'계정 생성 결과를 확인할 수 없습니다.');e.target.reset();msg('학생 계정 생성 완료: '+username,true);await load()}catch(e){msg(e.message)}finally{b.disabled=false}};
 $('errorForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const file=$('photo').files[0];if(!file||file.size>5242880)throw Error('5MB 이하 사진을 선택하세요.');const sol=$('solution').files[0];if(!sol||sol.size>5242880)throw Error('풀이 사진은 5MB 이하로 선택하세요.');const path=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(path,file,{contentType:file.type}));const solution=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(solution,sol,{contentType:sol.type}));check(await db.from('wrong_answers').insert({student_id:profile.id,unit:unit.value||chapter.value,problem_title:$('problem').value,image_path:path,error_reason:$('reason').value,student_memo:'math-v2:'+JSON.stringify({solution,source:$('source').value,book:val('book'),concept:$('concept').value,memo:$('memo').value})}));e.target.reset();msg('제출 완료',true);await load().catch(()=>msg('제출 완료 · 목록을 새로고침하세요.',true))}catch(e){msg(e.message)}finally{b.disabled=false}};
 </script></body></html>
-
-
