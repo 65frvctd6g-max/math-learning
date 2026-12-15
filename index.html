@@ -198,6 +198,12 @@ article .removeOne{display:block;margin:16px 0 0 auto}
  #manage #createForm button,#manage:not([hidden])~#records #quiz{background:var(--action);color:white}
  #manage:not([hidden])~#records input[type=checkbox]{accent-color:var(--action)}
 }
+.photoEdit{margin:10px 0;padding:12px;border-radius:14px;background:#f3f6fb}
+.photoEdit input[hidden]{display:none}
+.photoEdit img{width:100%;max-height:34vh;object-fit:contain}
+.photoActions{display:flex;gap:8px}
+.photoActions button{flex:1;min-height:44px;padding:8px}
+.photoActions button:first-child{flex:1.35}
 </style></head><body><main><h1>Re:MATH</h1><p id="msg" role="status"></p><section id="login"><h2>로그인</h2><form id="loginForm" novalidate><label for="email">이메일 또는 학생 아이디</label><input id="email" required autocomplete="username" autocapitalize="none"><label for="pw">비밀번호</label><input id="pw" type="password" required autocomplete="current-password"><button>로그인</button></form></section><section id="home" hidden><h2 id="welcome"></h2><nav><button id="logout">로그아웃</button><button id="refresh">새로고침</button></nav></section><section id="manage" hidden><details><summary>학생 계정 관리 및 명단</summary><details id="createStudent"><summary id="createTitle">학생 계정 생성</summary><form id="createForm"><label for="name">학생 이름</label><input id="name" required maxlength="50"><label for="grade">학년 / 반</label><input id="grade" required maxlength="30"><label for="username">학생 아이디 (영문 소문자, 숫자, 밑줄 4~30자)</label><input id="username" required pattern="[a-z0-9_]{4,30}" autocapitalize="none"><label for="studentPw">비밀번호 (10~72자)</label><input id="studentPw" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button>학생 계정 생성</button></form></details><h2>학생 목록</h2><div id="students"></div></details></section><section id="submit" hidden><details><summary>오답 제출</summary><form id="errorForm"><label for="course">학년·학기 또는 과목</label>
 <select id="course" required><option value="">과정 선택</option></select>
 <label for="chapter">단원</label><select id="chapter" required></select>
@@ -861,8 +867,10 @@ function currentNotes(notes){
  }
  return notes.filter(n=>n.status!=='rejected'||!replaced.has(JSON.stringify([n.student_id,n.unit,n.problem_title,n.id])))
 }
+let photoEnabled=false
 async function load(){
  const teacher=profile.role==='teacher'
+ photoEnabled=teacher&&!(await db.from('wrong_answers').select('photo_edited_at').limit(0)).error
  $('quizTools').hidden=!teacher
  $('materialsTitle').textContent=teacher?'수업 자료 만들기':'학습 자료 보기'
  if(teacher&&!canDelete){
@@ -884,7 +892,7 @@ async function load(){
  if(names.some(n=>n.id===old))$('filter').value=old
  let rows=[]
  for(let i=0;;i+=500){
- let q=db.from('wrong_answers').select('id,student_id,unit,problem_title,image_path,error_reason,student_memo,created_at,status,teacher_feedback,has_feedback_photo').order('created_at',{ascending:false}).order('id').range(i,i+499)
+ let q=db.from('wrong_answers').select('id,student_id,unit,problem_title,image_path,error_reason,student_memo,created_at,status,teacher_feedback,has_feedback_photo'+(photoEnabled?',photo_edited_at':'')).order('created_at',{ascending:false}).order('id').range(i,i+499)
  if(!teacher)q=q.eq('student_id',profile.id)
  const page=check(await q);rows.push(...page);if(page.length<500)break
  }
@@ -1395,6 +1403,18 @@ async function createSheets(rows,who,epoch,print,note=false){
  canvas.width=2100;canvas.height=2970
  let problem='',iLabel=''
  try{
+  // Re-read photo references for PDFs even when another device edited the note.
+  const latest=new Map()
+  for(let i=0;i<rows.length;i+=80){
+   if(epoch!==version)return
+   const ids=rows.slice(i,i+80).map(r=>r.id)
+   const fresh=check(await db.from('wrong_answers').select('id,student_id,image_path,student_memo').in('id',ids))
+   for(const row of fresh)latest.set(row.id,row)
+  }
+  rows=rows.map(row=>{
+   if(!latest.has(row.id))throw Error()
+   return decode({...row,...latest.get(row.id)})
+  })
   for(let i=0;i<rows.length;i+=k){
    const items=[]
    for(const row of rows.slice(i,i+k)){
@@ -1475,6 +1495,104 @@ async function stillReviewed(rows){
   if(found.length!==ids.length)return false
  }
  return true
+}
+async function saveNotePhotos(r,files){
+ if(profile?.role!=='teacher')throw Error('선생님만 수정할 수 있습니다.')
+ const paths=[r.image_path,r.solution]
+ if(!files.some(Boolean)||paths.some((p,i)=>!p&&!files[i]))throw Error('문제와 풀이 사진이 모두 필요합니다.')
+ for(const [i,file] of files.entries()){
+  if(!file)continue
+  const key=r.student_id+'/'+crypto.randomUUID()
+  check(await bucket.upload(key,file,{contentType:'image/jpeg',upsert:false}))
+  paths[i]=key
+ }
+ return check(await db.rpc('edit_note_photos',{note_id:String(r.id),
+  previous_question:r.image_path??null,previous_solution:r.solution??null,
+  question_path:paths[0],solution_path:paths[1]}))
+}
+function photoEditor(a,r){
+ const open=text('button','사진 수정',a);open.type='button';open.className='secondary'
+ const stamp=text('small','',a)
+ function updated(){
+  stamp.textContent=r.photo_edited_at?'선생님 사진 수정 · '+new Date(r.photo_edited_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):''
+  stamp.hidden=!r.photo_edited_at
+ }
+ updated()
+ open.onclick=()=>{
+  open.hidden=true
+  const panel=text('div','',a);panel.className='photoEdit';open.after(panel)
+  const files=[undefined,undefined],original=[r.image_path,r.solution]
+  let busy=false
+  const labels=['문제','풀이 과정']
+  const slots=labels.map((label,i)=>{
+   const box=field(panel,label+' 사진 (필수)')
+   const preview=text('div','',box);preview.className='noteImage'
+   const input=text('input','',box);input.type='file';input.hidden=true
+   input.accept='image/jpeg,image/png,image/webp,image/heic,image/heif'
+   const row=text('div','',box);row.className='photoActions'
+   const choose=text('button','',row),remove=text('button','삭제',row)
+   choose.onclick=()=>input.click()
+   function draw(){
+    const present=files[i]===undefined?original[i]:files[i]
+    preview.replaceChildren()
+    const host=text('div','',preview)
+    if(files[i]){
+     const img=new Image();img.alt=label+' 변경 미리보기';img.src=files[i].src;host.append(img)
+    }else if(present)photo(host,present,label+' 사진')
+    else text('small','사진을 추가해 주세요.',host)
+    choose.textContent=label+(present?' 교체':' 추가')
+    remove.disabled=!present
+   }
+   remove.onclick=()=>{files[i]=null;input.value='';draw();refresh()}
+   input.onchange=async()=>{
+    const file=input.files[0];input.value='';if(!file||busy)return
+    lock(true,'사진 준비 중…')
+    try{
+     const src=await compressFeedback(file)
+     files[i]={src,blob:await (await fetch(src)).blob()};draw()
+     lock(false)
+    }catch(e){lock(false,e.message)}
+   }
+   draw()
+   return {remove}
+  })
+  const notice=text('small','',panel);notice.setAttribute('role','status')
+  const actions=text('div','',panel);actions.className='photoActions'
+  const cancel=text('button','취소',actions),save=text('button','수정 사항 저장',actions)
+  for(const b of panel.querySelectorAll('button')){b.type='button';if(b!==save)b.className='secondary'}
+  function refresh(message){
+   const missing=files.some((f,i)=>f===null||(!f&&!original[i]))
+   save.disabled=busy||missing||!files.some(Boolean)
+   notice.textContent=message||(missing?'문제와 풀이 사진을 모두 추가해 주세요.':'저장 전에는 기존 사진이 유지됩니다.')
+   slots.forEach(({remove},i)=>remove.disabled=busy||!(files[i]===undefined?original[i]:files[i]))
+  }
+  function lock(value,message){
+   busy=value
+   for(const b of panel.querySelectorAll('button,input'))b.disabled=value
+   refresh(message)
+  }
+  function close(){panel.remove();open.hidden=false}
+  cancel.onclick=close
+  save.onclick=async()=>{
+   if(save.disabled)return
+   lock(true,'저장 중…')
+   let result
+   try{result=await saveNotePhotos(r,files.map(f=>f?.blob))}
+   catch(e){lock(false,e.message==='stale'?'다른 수정이 있습니다. 새로고침해 주세요.':'저장을 확인하지 못했습니다. 새로고침 후 확인해 주세요.');return}
+   Object.assign(r,result)
+   version++;clearSheets();$('output').replaceChildren();$('paper').hidden=true
+   close();updated()
+   if(!a.isConnected){await load();return}
+   const hosts=a.querySelectorAll('.noteImage')
+   ;[r.image_path,r.solution].forEach((path,i)=>{
+    imageObserver?.unobserve(hosts[i])
+    const host=hosts[i].cloneNode(false);hosts[i].replaceWith(host)
+    photo(host,path,labels[i]+' 사진')
+   })
+   msg('사진을 저장했습니다.',true)
+  }
+  refresh()
+ }
 }
 function review(a,r,badge,info){
  const edit=text('details','',a);edit.className='feedbackEdit'
@@ -1564,6 +1682,7 @@ function render(){
  }else delete r.box
  const info=cardBody(a,r)
  if(profile.role==='teacher'){
+ if(photoEnabled)photoEditor(a,r)
  review(a,r,badge,info)
  addDelete(r,a)
  }else if(r.status==='rejected'){
