@@ -220,6 +220,14 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 #ctBody .light,#ctBody .classRoster>summary{background:var(--pale);color:var(--ct)}
 #ctBody .ctCard{background:white;border:1px solid #dce4ed;text-align:left;color:#17243b;padding:14px;white-space:normal;overflow-wrap:anywhere}
 #ctBody small{display:block;margin:6px 0;font-size:13px;color:#55657b}
+#ctBody .ctPreview{background:var(--pale);border-radius:12px;padding:1px 12px;margin-top:10px}
+#ctBody .ctPreview p,#ctBody .ctMath{overflow-x:auto;min-width:0}
+#ctBody .katex{white-space:normal}
+#ctBody .katex .base{white-space:nowrap}
+#ctBody input[type=radio]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--ct)}
+#ctBody article>.ctRow:first-child{flex-wrap:wrap}
+#ctBody article>.ctRow:first-child button[aria-label]{flex:0 0 44px}
+#ctBody article>.ctRow:first-child button:last-child{flex:0 0 88px}
 #ctBody article{padding:14px}
 #ctBody p{white-space:pre-wrap}
 #ctBody textarea{font-size:16px;min-height:85px}
@@ -2214,13 +2222,118 @@ const concepts=(()=>{
   }
  }
  const blank=()=>({body:'',pics:[]})
+ const kinds=['단답형','서술형','객관식','O/X형']
+ const clean=v=>['string','number'].includes(typeof v)?String(v).trim():''
+ function parseBulk(raw){
+  raw=raw.trim().replace(/^```(?:json|text)?\s*/i,'').replace(/```$/,'').trim()
+  let data
+  if(/^[{[]/.test(raw)&&!raw.startsWith('[제목]')){
+   try{data=JSON.parse(raw)}catch(e){throw Error('JSON 오류 · '+e.message+' (수식의 역슬래시는 두 번 입력하세요)')}
+  }else{
+   const [head,...parts]=raw.split(/^\s*(?:문제\s*)?\d+[.)번]\s*/m)
+   data={title:head.replace(/^(?:테스트\s*)?(?:제목\s*[:：]|\[제목\])\s*/,''),questions:parts.map(part=>{
+    const m=part.trim().match(/^\[?(단답형|서술형|객관식|O\/?X형?)\]?\s*[:：]?\s*/i)
+    const q={type:m?.[1],body:'',choices:[]}
+    for(const line of part.slice(m?.[0].length||0).split('\n')){
+     const field=line.match(/^\s*(정답|유형|선택지)\s*[:：]\s*(.*)/)
+     if(field){
+      if(field[1]==='정답')q.answer=field[2]
+      else if(field[1]==='유형')q.type=field[2]
+      else q.choices=field[2].split(/\s*\|\s*/)
+     }else if(/^\s*[①-⑳]/.test(line))q.choices.push(line.replace(/^\s*[①-⑳]/,''))
+     else q.body+=line+'\n'
+    }
+    q.type ||= q.choices.length?'객관식':/^[ox]$/i.test(q.answer)?'O/X형':'단답형'
+    return q
+   })}
+  }
+  if(!Array.isArray(data.questions)||!data.questions.length)throw Error('questions 배열 또는 1. 로 시작하는 문항을 입력하세요.')
+  return {title:clean(data.title),questions:data.questions.map(v=>{
+   const q=v||{},type=clean(q.type),choices=Array.isArray(q.choices)?q.choices.map(clean):[]
+   return {bulk:true,type:/^o\/?x형?$/i.test(type)?kinds[3]:type,body:clean(q.body??q.question),choices,answer:clean(q.answer),pics:[]}
+  })}
+ }
+ let mathReady
+ function math(el,value){
+  el.textContent=value
+  if(!/(\$|\\[([])/.test(value))return
+  if(!mathReady)mathReady=new Promise(resolve=>{
+   const base='https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/'
+   const css=document.createElement('link');css.rel='stylesheet';css.href=base+'katex.min.css'
+   const js=document.createElement('script');js.src=base+'katex.min.js';js.onload=resolve
+   js.onerror=()=>{mathReady=null;resolve()}
+   document.head.append(css,js)
+  })
+  mathReady.then(()=>{
+   if(!window.katex||el.textContent!==value)return
+   const pieces=value.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g)
+   el.replaceChildren()
+   pieces.forEach((v,i)=>{
+    if(i%2===0)return el.append(v)
+    const n=v.startsWith('$')&&!v.startsWith('$$')?1:2
+    try{window.katex.render(v.slice(n,-n),node(el,'span'),{trust:false,maxSize:10,maxExpand:500,displayMode:v.startsWith('$$')||v.startsWith('\\[')})}
+    catch{node(el,'span','수식 오류 · '+v,'ctBad')}
+   })
+  })
+ }
+ const options=q=>q.type===kinds[2]?q.choices:q.type===kinds[3]?['O','X']:[]
+ const optionText=(q,i)=>q.type===kinds[2]?(i+1)+'. '+q.choices[i]:options(q)[i]
+ const solution=q=>q.type===kinds[2]?optionText(q,Number(q.answer)-1):q.answer
+ function issue(q){
+  if(!q.bulk)return ''
+  if(!kinds.includes(q.type))return '문항 유형을 선택하세요.'
+  if(!q.body.trim()&&!q.pics.length)return '문제 내용이 없습니다.'
+  if(q.type===kinds[2]){
+   if(q.choices.length<2||q.choices.some(x=>!x.trim()))return '선택지를 두 개 이상 빈 줄 없이 입력하세요.'
+   if(new Set(q.choices.map(x=>x.trim())).size!==q.choices.length)return '선택지가 중복됩니다.'
+   if(!/^[1-9]\d*$/.test(q.answer)||Number(q.answer)>q.choices.length)return '정답은 선택지 번호로 입력하세요.'
+  }
+  if(!q.answer.trim())return '정답을 입력하세요.'
+  if(q.type===kinds[3]&&!/^[OX]$/.test(q.answer))return '정답은 O 또는 X입니다.'
+  if([q.body,q.answer,...q.choices].some(v=>/[\x00-\x08\x0b\x0c]/.test(v)))return '수식의 역슬래시를 두 번 입력하세요.'
+  return ''
+ }
  function compose(test){
   reset('make');back()
   const title=node(node(host,'label','테스트 제목'),'input');title.value=test.title;title.oninput=mark
-  const qs=node(host,'div')
-  function renumber(){[...qs.children].forEach((el,i)=>el.querySelector('strong').textContent='문제 '+(i+1))}
+  const panel=node(host,'div'),open=button(panel,'일괄 등록',()=>{paste.hidden=false;open.hidden=true},'light')
+  const paste=node(panel,'div');paste.hidden=true
+  node(paste,'small','JSON 또는 일반 텍스트를 붙여넣으세요. 기존 문항 뒤에 추가됩니다. 제목이 비어 있으면 가져온 제목을 사용합니다.')
+  const raw=node(paste,'textarea');raw.oninput=mark;raw.placeholder='제목: 제곱근\n1. [객관식] √9의 값은?\n선택지: 2 | 3 | 4\n정답: 2'
+  const msg=node(paste,'p','','ctBad'),tools=row(paste)
+  function close(){paste.hidden=true;open.hidden=false;msg.textContent='';raw.value=''}
+  const heading=node(host,'h4'),qs=node(host,'div')
+  let reviewing=false
+  button(tools,'미리보기',()=>{
+   try{
+    const batch=parseBulk(raw.value)
+    const seen=new Set(test.questions.map(q=>q.body.trim()).filter(Boolean))
+    const duplicate=batch.questions.findIndex(q=>q.body&&(seen.has(q.body)||!seen.add(q.body)))
+    if(duplicate>=0)throw Error((duplicate+1)+'번 문제 내용이 중복됩니다. 확인 후 다시 붙여넣으세요.')
+    if(!title.value.trim())title.value=batch.title
+    if(test.questions.length===1&&!test.questions[0].bulk&&!test.questions[0].body.trim()&&!test.questions[0].pics.length){qs.replaceChildren();test.questions=[]}
+    reviewing=true;sendButton.hidden=true;saveButton.textContent='검토 완료 · 임시 저장'
+    test.questions.push(...batch.questions);batch.questions.forEach(append)
+    close();mark();renumber();heading.scrollIntoView({block:'center'})
+   }catch(e){msg.textContent=e.message}
+  })
+  button(tools,'취소',close,'light')
+  function renumber(){
+   heading.textContent=(reviewing?'미리보기 · ':'')+'전체 '+test.questions.length+'문항'
+   ;[...qs.children].forEach((el,i)=>el.querySelector('strong').textContent='문제 '+(i+1))
+  }
   function append(q){
    const card=node(qs,'article'),top=row(card);node(top,'strong')
+   for(const d of [-1,1]){
+    const b=button(top,d<0?'↑':'↓',()=>{
+     const i=test.questions.indexOf(q),j=i+d
+     if(!test.questions[j])return
+     test.questions.splice(i,1);test.questions.splice(j,0,q)
+     if(d<0)qs.children[j].before(card);else qs.children[j].after(card)
+     mark();renumber();card.scrollIntoView({block:'center'})
+    },'light')
+    b.setAttribute('aria-label',d<0?'위로 이동':'아래로 이동')
+   }
    button(top,'문항 삭제',()=>{
     if((q.body||q.pics.length)&&!confirm('이 문항을 삭제할까요?'))return
     test.questions.splice(test.questions.indexOf(q),1);card.remove();mark()
@@ -2229,9 +2342,32 @@ const concepts=(()=>{
    },'light')
    const body=node(card,'textarea');body.placeholder='문제를 입력하거나 사진을 추가하세요';body.value=q.body
    body.oninput=()=>{q.body=body.value;mark()}
+   let refresh=()=>{}
+   if(q.bulk){
+    const type=node(node(card,'label','문항 유형'),'select')
+    for(const k of ['',...kinds])node(type,'option',k||'유형 선택').value=k
+    type.value=kinds.includes(q.type)?q.type:''
+    const label=node(card,'label','선택지 · 한 줄에 하나씩'),choices=node(label,'textarea')
+    choices.value=q.choices.join('\n')
+    const key=node(node(card,'label','정답'),'textarea');key.value=q.answer
+    const preview=node(card,'div','','ctPreview'),warn=node(card,'p','','ctBad')
+    refresh=()=>{
+     q.type=type.value;label.hidden=q.type!==kinds[2]
+     q.choices=label.hidden?[]:choices.value.split('\n').map(x=>x.trim())
+     key.placeholder=q.type===kinds[2]?'정답 번호 (1부터 시작)':q.type===kinds[3]?'O 또는 X':'모범 답안'
+     q.answer=key.value.trim()
+     if(q.type===kinds[3])q.answer=q.answer.toUpperCase()
+     warn.textContent=issue(q);preview.replaceChildren()
+     math(node(preview,'p'),q.body)
+     options(q).forEach((v,i)=>math(node(preview,'p'),optionText(q,i)))
+     if(!warn.textContent)math(node(preview,'p'),'정답 · '+solution(q))
+    }
+    for(const el of [type,choices,key,body])el.addEventListener('input',()=>{q.body=body.value;mark();refresh()})
+    refresh()
+   }
    const gallery=node(card,'div')
    function draw(){
-    gallery.replaceChildren()
+    refresh();gallery.replaceChildren()
     q.pics.forEach((src,i)=>{
      picture(gallery,src)
      const bar=row(gallery)
@@ -2245,7 +2381,7 @@ const concepts=(()=>{
    fileButton(tools,'촬영',attach)
    renumber()
   }
-  function add(){const q=blank();test.questions.push(q);append(q);mark()}
+  function add(){const q=test.questions.some(v=>v.bulk)||reviewing?{...blank(),bulk:true,type:kinds[0],answer:"",choices:[]}:blank();test.questions.push(q);append(q);mark()}
   test.questions.forEach(append)
   button(host,'+ 문제 추가',add,'light')
   const count=node(host,'h4'),boxes=[]
@@ -2266,7 +2402,18 @@ const concepts=(()=>{
   }
   update()
   async function save(send){
+   if(!paste.hidden)return alert('일괄 등록 미리보기를 확인하거나 취소해 주세요.')
    test.title=title.value.trim();test.targets=selected()
+   if(test.questions.some(q=>q.bulk)){
+    if(!test.title)return alert('테스트 제목을 입력하세요.')
+    const seen=new Set()
+    for(const [i,q] of test.questions.entries()){
+     const word=q.body.trim()
+     const error=issue(q)||(word&&seen.has(word)?'문제 내용이 중복됩니다.':'')
+     if(error){qs.children[i].scrollIntoView();return alert((i+1)+'번 · '+error)}
+     seen.add(word)
+    }
+   }
    if(send){
     if(!test.title)return alert('테스트 제목을 입력해 주세요.')
     const i=test.questions.findIndex(q=>!q.body.trim()&&!q.pics.length)
@@ -2274,11 +2421,14 @@ const concepts=(()=>{
     if(!test.targets.length)return alert('학생을 선택해 주세요.')
     if(!confirm(test.targets.length+'명에게 배부할까요? 배부 후에는 문항을 변경할 수 없습니다.'))return
    }
-   await action(send?'send':'save',test)
+   try{await action(send?'send':'save',test)}catch(e){
+    if(e.message==='duplicate_bulk')return alert('같은 제목과 문항의 테스트가 이미 등록되어 있습니다.')
+    throw e
+   }
    if(send)tab='answers'
    await list()
   }
-  const bar=row(host);button(bar,'임시 저장',()=>save(false),'light');button(bar,'배부하기',()=>save(true))
+  const bar=row(host),saveButton=button(bar,'임시 저장',()=>save(false),'light'),sendButton=button(bar,'배부하기',()=>save(true))
  }
  async function manage(item,expand){
   const data=await action('group',{id:item.id})
@@ -2338,15 +2488,29 @@ const concepts=(()=>{
   data.questions.forEach((q,i)=>{
    const card=node(host,'article')
    node(card,'strong','문제 '+(i+1))
-   if(q.body)node(card,'p',q.body)
+   if(q.type)node(card,'small',q.type)
+   if(q.body)math(node(card,'p','','ctMath'),q.body)
+   if(!editable)options(q).forEach((v,j)=>math(node(card,'p','','ctMath'),optionText(q,j)))
+   if(teacher&&q.answer)math(node(card,'p','','ctMath'),'모범 답안 · '+solution(q))
    q.pics.forEach(src=>picture(card,src))
    if(editable){
-    const a=node(node(card,'label','답안'),'textarea');a.value=answers[i];a.placeholder='답안을 자유롭게 작성하세요'
-    a.oninput=()=>{answers[i]=a.value;progress.className='ctState ct1';progress.textContent='응시 중';mark();generation++;cacheDraft();hint.textContent='저장 중…';clearTimeout(timer);timer=setTimeout(()=>persist(),350)}
-    a.onblur=()=>{if(timer){clearTimeout(timer);timer=null;persist()}}
+    function respond(value){answers[i]=value;progress.className='ctState ct1';progress.textContent='응시 중';mark();generation++;cacheDraft();hint.textContent='저장 중…';clearTimeout(timer);timer=setTimeout(()=>persist(),350)}
+    if(options(q).length){
+     options(q).forEach((v,j)=>{
+      const label=node(card,'label','','ctPerson'),radio=node(label,'input')
+      radio.type='radio';radio.name='concept-'+i;radio.value=q.type===kinds[2]?String(j+1):v
+      radio.checked=answers[i]===radio.value
+      radio.onchange=()=>respond(radio.value)
+      math(node(label,'span','','ctMath'),optionText(q,j))
+     })
+    }else{
+     const a=node(node(card,'label','답안'),'textarea');a.value=answers[i];a.placeholder='답안을 자유롭게 작성하세요'
+     a.oninput=()=>respond(a.value)
+     a.onblur=()=>{if(timer){clearTimeout(timer);timer=null;persist()}}
+    }
    }else if(data.submitted){
     node(card,'small',teacher?'학생 답안':'내 답안')
-    node(card,'p',answers[i]||'미작성')
+    math(node(card,'p','','ctMath'),answers[i]&&q.type===kinds[2]?optionText(q,Number(answers[i])-1):answers[i]||'미작성')
     const m=marks[i]
     if(grading){
      const bar=row(card)
