@@ -226,7 +226,83 @@ article .removeOne{display:block;margin:16px 0 0 auto}
 <output id="pageTotal" aria-live="polite"></output>
 <button id="quiz">오답테스트 만들기</button></div><nav><button id="note">오답노트</button><button id="report">학습 보고서</button></nav></details><div id="list"></div></section><section id="paper" hidden><div id="sharePanel" hidden><span id="fileLabel"></span><button id="shareQuiz" type="button">카카오톡으로 PDF 공유</button><small id="shareGuide" role="status"></small></div><a id="pdfLink" hidden>오답테스트 PDF 저장</a><nav><button onclick="window.print()">인쇄 / PDF</button><button id="close">닫기</button></nav><footer id="teacherFooter">여수민T</footer><div id="output"></div></section></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const db=createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:false}});
+// GitHub Pages serves this single file. Its content and publication time are the release ID.
+const appURL=new URL('./index.html',location.href)
+const runningCode=document.querySelector('script[type=module]').textContent
+const notice='사이트가 업데이트되었습니다. 다시 로그인해 주세요.'
+const releaseKey='remath:release',updatedKey='remath:updated'
+const loginButton=document.querySelector('#loginForm button')
+loginButton.disabled=true
+const encode=s=>new TextEncoder().encode(s)
+async function deployed(){
+ const url=new URL(appURL)
+ url.searchParams.set('check',crypto.randomUUID())
+ const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),10000)
+ try{
+  const res=await fetch(url,{cache:'no-store',signal:abort.signal,redirect:'error'})
+  if(!res.ok||!res.headers.get('content-type')?.includes('text/html'))throw Error()
+  const html=await res.text()
+  const parsed=new DOMParser().parseFromString(html,'text/html')
+  const script=parsed.querySelector('script[type=module]')?.textContent
+  if(!script||!parsed.getElementById('loginForm')||!script.includes('createClient'))throw Error()
+  const hash=await crypto.subtle.digest('SHA-256',encode(html))
+  const stamp=Date.parse(res.headers.get('last-modified'))||0
+  return {id:stamp+'-'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join(''),matches:runningCode===script}
+ }finally{clearTimeout(timer)}
+}
+async function firstRelease(){
+ for(;;){
+  try{return await deployed()}catch{
+   document.getElementById('msg').textContent='사이트 버전을 확인 중입니다. 인터넷 연결을 확인해 주세요.'
+   await new Promise(resolve=>setTimeout(resolve,5000))
+  }
+ }
+}
+// Keep credentials out of localStorage. The non-exportable key and ciphertext use IndexedDB.
+function storageFailure(error){
+ document.getElementById('msg').textContent='로그인 저장 공간을 열 수 없습니다. 브라우저의 사이트 데이터 허용 설정을 확인해 주세요.'
+ throw error
+}
+const vault=await new Promise((resolve,reject)=>{
+ const request=indexedDB.open('remath-private-v1',1)
+ request.onupgradeneeded=()=>request.result.createObjectStore('records')
+ request.onsuccess=()=>resolve(request.result)
+ request.onerror=()=>reject(request.error)
+}).catch(storageFailure)
+function record(action){
+ return new Promise((resolve,reject)=>{
+  const tx=vault.transaction('records','readwrite'),req=action(tx.objectStore('records'))
+  tx.oncomplete=()=>resolve(req.result)
+  tx.onabort=()=>reject(tx.error)
+ })
+}
+async function vaultKey(){
+ let key=await record(s=>s.get('key'))
+ if(!key){
+  key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  try{await record(s=>s.add(key,'key'))}catch{key=await record(s=>s.get('key'))}
+ }
+ return key
+}
+const privateKey=await vaultKey().catch(storageFailure)
+const storage={
+ async setItem(k,value){
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encode(k)},privateKey,encode(value))
+  await record(s=>s.put({iv,data},k))
+ },
+ async getItem(k){
+  const item=await record(s=>s.get(k))
+  if(!item)return null
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:item.iv,additionalData:encode(k)},privateKey,item.data))
+ },
+ async removeItem(k){await record(s=>s.delete(k))}
+}
+const release=await firstRelease()
+const previous=localStorage.getItem(releaseKey)
+const sessionKey=id=>'remath-auth-'+id
+const makeClient=id=>createClient('https://hexcaxochksxuqicyvrt.supabase.co','sb_publishable_TEP5_5TrViGav7Lizdd-NA_0FLnpDt1',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage,storageKey:sessionKey(id)}});
+const db=makeClient(release.id)
 const $=id=>document.getElementById(id);let profile;const bucket=db.storage.from('wrong-answer-images');function msg(s,ok=false){$('msg').textContent=s||'';$('msg').classList.toggle('ok',ok)}function check(r){if(r.error)throw r.error;return r.data}function text(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
 // 2022 개정 · 초등 동아출판 순서, 중등 및 공통수학1은 수업용 분류
 const curriculum={
@@ -1082,7 +1158,7 @@ function attachment(a,r){
   input.disabled=clear.disabled=processing||busy
  }
  clear.onclick=()=>{
-  input.value='';preview.replaceChildren()
+  input.value='';preview.replaceChildren();dirtyEditors.add(a)
   value=value===undefined?null:undefined
   refresh()
  }
@@ -1520,7 +1596,7 @@ function photoEditor(a,r){
  updated()
  open.onclick=()=>{
   open.hidden=true
-  const panel=text('div','',a);panel.className='photoEdit';open.after(panel)
+  const panel=text('div','',a);panel.className='photoEdit';open.after(panel);watchEditor(panel)
   const files=[undefined,undefined],original=[r.image_path,r.solution]
   let busy=false
   const labels=['문제','풀이 과정']
@@ -1543,7 +1619,7 @@ function photoEditor(a,r){
     choose.textContent=label+(present?' 교체':' 추가')
     remove.disabled=!present
    }
-   remove.onclick=()=>{files[i]=null;input.value='';draw();refresh()}
+   remove.onclick=()=>{dirtyEditors.add(panel);files[i]=null;input.value='';draw();refresh()}
    input.onchange=async()=>{
     const file=input.files[0];input.value='';if(!file||busy)return
     lock(true,'사진 준비 중…')
@@ -1598,7 +1674,7 @@ function review(a,r,badge,info){
  const edit=text('details','',a);edit.className='feedbackEdit'
  text('summary','피드백 작성 · 사진 첨부',edit)
  const f=text('textarea','',edit);f.placeholder='피드백 또는 반려 사유 (선택)';f.value=r.teacher_feedback||''
- const image=attachment(edit,r)
+ const image=attachment(edit,r);watchEditor(edit)
  const keep=text('button','피드백만 저장',edit);keep.className='saveFeedback'
  const actions=text('div','',a);actions.className='reviewActions'
  const approve=text('button','확인 완료',actions),reject=text('button','반려',actions)
@@ -1613,7 +1689,7 @@ function review(a,r,badge,info){
    if(patch.feedback_photo===null&&!confirm('저장된 피드백 사진을 삭제할까요?'))return
    const saved=check(await db.from('wrong_answers').update({status,teacher_feedback:f.value.trim(),...patch}).eq('id',r.id).eq('status',r.status).select('id,status,teacher_feedback,has_feedback_photo').maybeSingle())
    if(!saved)throw Error('오답 상태가 변경되었습니다. 새로고침해 주세요.')
-   Object.assign(r,saved);image.reset()
+   Object.assign(r,saved);image.reset();dirtyEditors.delete(edit)
    showStatus(badge,r);showStats();updateReply(info,r)
    $('paper').hidden=true;version++
    msg(r.problem_title+' · '+(only?'피드백':states[status])+' 저장 완료',true)
@@ -1629,7 +1705,7 @@ function rewrite(a,r){
  const toggle=text('summary','오답 다시 작성하기',panel)
  toggle.setAttribute('aria-label',['오답 다시 작성하기',r.unit,r.problem_title].filter(Boolean).join(' · '))
  text('small','고친 풀이 사진을 올려 주세요. 문제 사진은 그대로 쓸 수 있어요. 재제출하면 이전 반려본과 피드백은 삭제됩니다.',panel)
- const form=text('form','',panel)
+ const form=text('form','',panel);watchEditor(form)
  const bookChoice=$('book').cloneNode(true);bookChoice.removeAttribute('id');bookChoice.value=books.includes(r.book)?r.book:''
  text('label','교재명',form).append(bookChoice)
  const concept=text('input','',text('label','필요한 개념',form));concept.value=r.concept||'';concept.required=true
@@ -1656,7 +1732,7 @@ function rewrite(a,r){
    check(await bucket.upload(path,original,{contentType:original.type}))
    check(await bucket.upload(solution,sol,{contentType:sol.type}))
    check(await db.from('wrong_answers').insert({student_id:profile.id,unit:r.unit,problem_title:r.problem_title,image_path:path,error_reason:reason.value,student_memo:'math-v2:'+JSON.stringify({solution,source:r.source,book:bookChoice.value,concept:concept.value,memo:memo.value,revisionOf:r.id,priorRevision:r.priorRevision||r.revisionOf})}))
-   saved=true;msg('다시 제출했어요. 이제 확인 대기 상태예요.',true)
+   dirtyEditors.delete(form);saved=true;msg('다시 제출했어요. 이제 확인 대기 상태예요.',true)
    await load().catch(()=>msg('재제출 완료 · 목록을 새로고침해 주세요.',true))
   }catch(err){msg(err.message)}
   finally{send.disabled=saved}
@@ -1729,6 +1805,15 @@ function loginMessage(error){
  if(error?.status===0||/network|fetch|load failed|timeout/i.test(error?.message||''))return '인터넷 연결을 확인한 후 다시 시도해 주세요.'
  return '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.'
 }
+async function enter(identity){
+  const user=check(await db.from('profiles').select('*').eq('id',identity.id).single())
+  if(!['teacher','student'].includes(user?.role))throw Error()
+  profile=user
+  $('noteSearch').open=false
+  const teacher=profile.role==='teacher';$('login').hidden=true;$('home').hidden=false;$('records').hidden=false;$('submit').hidden=teacher;$('manage').hidden=!teacher;$('filter').hidden=!teacher;$('welcome').textContent=teacher?'수민T':profile.name+'님';$('recordTitle').textContent=teacher?'전체 학생 오답':'내 오답노트';
+  await restoreDraft().catch(()=>msg('임시 저장한 사진을 복원하지 못했습니다. 다시 열어 주세요.'))
+  await load()
+}
 $('loginForm').onsubmit=async e=>{
  e.preventDefault()
  const b=e.submitter||$('loginForm').querySelector('button')
@@ -1743,12 +1828,8 @@ $('loginForm').onsubmit=async e=>{
   const data=check(await db.auth.signInWithPassword({email,password:$('pw').value}))
   signedIn=true
   $('pw').value=''
-  const user=check(await db.from('profiles').select('*').eq('id',data.user.id).single())
-  if(!['teacher','student'].includes(user?.role))throw Error()
-  profile=user
-  $('noteSearch').open=false
-  const teacher=profile.role==='teacher';$('login').hidden=true;$('home').hidden=false;$('records').hidden=false;$('submit').hidden=teacher;$('manage').hidden=!teacher;$('filter').hidden=!teacher;$('welcome').textContent=teacher?'수민T':profile.name+'님';$('recordTitle').textContent=teacher?'전체 학생 오답':'내 오답노트';
-  await load()
+  $('email').value=''
+  await enter(data.user)
  }catch(err){
   if(!signedIn){msg(loginMessage(err));return}
   if(!profile){
@@ -1757,7 +1838,141 @@ $('loginForm').onsubmit=async e=>{
   }else msg('로그인했지만 학습 자료를 불러오지 못했습니다. 새로고침해 주세요.')
  }finally{b.disabled=false}
 }
-$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('refresh').onclick=()=>load().catch(e=>msg(e.message));
+$('refresh').onclick=()=>load().catch(e=>msg(e.message));
 $('createForm').onsubmit=async e=>{e.preventDefault();if(profile?.role!=='teacher')return;const b=e.submitter;b.disabled=true;msg('');try{const session=check(await db.auth.getSession()).session;if(!session)throw Error('다시 로그인하세요.');const username=$('username').value.trim();const result=await db.functions.invoke('create-student',{headers:{Authorization:'Bearer '+session.access_token},body:{name:$('name').value.trim(),grade:$('grade').value.trim(),username,password:$('studentPw').value}});if(result.error){let detail;try{detail=await result.error.context.json()}catch{}throw Error(detail?.error||result.error.message)}if(!result.data?.success)throw Error(result.data?.error||'계정 생성 결과를 확인할 수 없습니다.');e.target.reset();msg('학생 계정 생성 완료: '+username,true);await load()}catch(e){msg(e.message)}finally{b.disabled=false}};
 $('errorForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const file=$('photo').files[0];if(!file||file.size>5242880)throw Error('5MB 이하 사진을 선택하세요.');const sol=$('solution').files[0];if(!sol||sol.size>5242880)throw Error('풀이 사진은 5MB 이하로 선택하세요.');const path=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(path,file,{contentType:file.type}));const solution=profile.id+'/'+crypto.randomUUID();check(await bucket.upload(solution,sol,{contentType:sol.type}));check(await db.from('wrong_answers').insert({student_id:profile.id,unit:unit.value||chapter.value,problem_title:$('problem').value,image_path:path,error_reason:$('reason').value,student_memo:'math-v2:'+JSON.stringify({solution,source:$('source').value,book:val('book'),concept:$('concept').value,memo:$('memo').value})}));e.target.reset();msg('제출 완료',true);await load().catch(()=>msg('제출 완료 · 목록을 새로고침하세요.',true))}catch(e){msg(e.message)}finally{b.disabled=false}};
+const draftFields=['course','chapter','unit','source','book','concept','problem','reason','memo']
+const draftFiles=['photo','solution']
+async function saveDraft(){
+ if(profile?.role!=='student')return
+ const fields=Object.fromEntries(draftFields.map(id=>[id,$(id).value]))
+ const files={}
+ for(const id of draftFiles){
+  const file=$(id).files[0]
+  if(file)files[id]=await new Promise((resolve,reject)=>{
+   const reader=new FileReader()
+   reader.onload=()=>resolve({data:reader.result,name:file.name,type:file.type})
+   reader.onerror=reject;reader.readAsDataURL(file)
+  })
+ }
+ if(fields.course||fields.book||fields.problem||fields.memo||fields.concept||Object.keys(files).length||$('source').selectedIndex>0||$('reason').selectedIndex>0)
+  await storage.setItem('draft:'+profile.id,JSON.stringify({fields,files,time:Date.now()}))
+}
+async function restoreDraft(){
+ if(profile.role!=='student')return
+ const key='draft:'+profile.id,draft=JSON.parse(await storage.getItem(key))
+ if(!draft)return
+ if(Date.now()-draft.time<86400000){
+  for(const id of draftFields){
+   $(id).value=draft.fields[id]
+   if(id==='course')fillChapters()
+   if(id==='chapter')fillTopics()
+  }
+  for(const [id,f] of Object.entries(draft.files)){
+   const transfer=new DataTransfer()
+   transfer.items.add(new File([await (await fetch(f.data)).blob()],f.name,{type:f.type}))
+   $(id).files=transfer.files
+   if(!$(id).files.length)throw Error()
+  }
+  $('submit').querySelector('details').open=true
+  msg('업데이트 전에 작성하던 오답을 복원했습니다.',true)
+ }
+ await storage.removeItem(key)
+}
+let checking=false,leaving=false,starting=true,waiting=false
+const dirtyEditors=new Set()
+function watchEditor(el){
+ el.addEventListener('input',()=>dirtyEditors.add(el))
+ el.addEventListener('change',()=>dirtyEditors.add(el))
+}
+function editing(){
+ for(const el of dirtyEditors)if(!el.isConnected)dirtyEditors.delete(el)
+ return dirtyEditors.size||document.querySelector('#errorForm button:disabled,.rewritePanel button:disabled,.reviewActions button:disabled,.photoEdit input:disabled')
+}
+async function endSession(client,id){
+ await client.auth.stopAutoRefresh()
+ try{await Promise.race([client.auth.signOut({scope:'local'}),new Promise(resolve=>setTimeout(resolve,5000))])}
+ finally{await storage.removeItem(sessionKey(id))}
+}
+async function applyRelease(next,client=db,old=release.id){
+ if(leaving)return
+ if(editing()){
+  waiting=true
+  msg('업데이트가 있습니다. 작성 중인 내용을 저장하거나 취소하면 다시 로그인합니다.')
+  return
+ }
+ leaving=true
+ document.querySelector('main').inert=true
+ try{await saveDraft()}catch{
+  document.querySelector('main').inert=false;leaving=false;waiting=true
+  msg('임시 저장이 어려워 업데이트를 보류했습니다. 먼저 오답을 제출해 주세요.');return
+ }
+ sessionStorage.setItem(updatedKey,next.id)
+ if(old&&old!==next.id)await endSession(client,old).catch(()=>{})
+ try{
+  const reg=await navigator.serviceWorker?.getRegistration(appURL.href)
+  if(reg?.scope===new URL('./',appURL).href)await reg.unregister()
+  if('caches' in window)for(const name of await caches.keys())if(name.startsWith('remath-'))await caches.delete(name)
+ }catch{}
+ const url=new URL(appURL)
+ url.searchParams.set('release',next.id)
+ if(new URL(location.href).searchParams.get('release')===next.id){
+  document.getElementById('msg').textContent='최신 버전을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.'
+  return
+ }
+ location.replace(url)
+}
+async function checkRelease(){
+ if(checking||leaving||starting||loginButton.disabled)return
+ checking=true
+ try{
+  const next=await deployed()
+  if(leaving||loginButton.disabled)return
+  if(next.id!==release.id||!next.matches)await applyRelease(next)
+ }catch{}finally{checking=false}
+}
+async function start(){
+ const arrived=sessionStorage.getItem(updatedKey)===release.id
+ if(!release.matches||(!arrived&&previous&&previous!==release.id)){
+  const old=previous&&previous!==release.id?previous:null
+  return applyRelease(release,old?makeClient(old):db,old)
+ }
+ localStorage.setItem(releaseKey,release.id)
+ sessionStorage.removeItem(updatedKey)
+ if(arrived)msg(notice,true)
+ else msg('')
+ if(location.search.includes('release='))history.replaceState(null,'',new URL('./',appURL))
+ db.auth.onAuthStateChange((event,session)=>{
+  if(leaving||starting)return
+  if(profile&&(event==='SIGNED_OUT'||(session&&session.user.id!==profile.id))){
+   setTimeout(async()=>{
+    if(leaving)return
+    try{await saveDraft()}catch{}
+    location.reload()
+   },0)
+  }
+ })
+ try{
+  const session=check(await db.auth.getSession()).session
+  if(session){
+   const user=check(await db.auth.getUser()).user
+   if(user.id!==session.user.id)throw Error()
+   await enter(user)
+  }
+ }catch{msg('로그인 정보를 확인하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.')}
+ finally{starting=false;loginButton.disabled=false}
+}
+$('logout').onclick=async()=>{
+ if(leaving)return
+ leaving=true
+ document.querySelector('main').inert=true
+ try{await endSession(db,release.id)}finally{location.reload()}
+}
+addEventListener('pageshow',checkRelease)
+addEventListener('focus',checkRelease)
+addEventListener('online',checkRelease)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRelease()})
+setInterval(()=>{if(!document.hidden)checkRelease()},60000)
+setInterval(()=>{if(waiting&&!editing()){waiting=false;checkRelease()}},1500)
+await start()
 </script></body></html>
